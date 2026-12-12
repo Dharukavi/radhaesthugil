@@ -1,0 +1,39 @@
+# Render Blueprint for the Radhe Thugil storefront.
+# One Node web service: Express serves the Angular site and the /api endpoints.
+# Deploy: Render Dashboard → New → Blueprint → pick this repository.
+services:
+  - type: web
+    name: radhe-thugil
+    runtime: node
+    plan: free # change to "starter" to avoid the free plan's sleep after 15 minutes idle
+    branch: master
+    # devDependencies (Angular CLI, TypeScript) are needed to build, so include them.
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      # Render's proxy sits in front of the service: trust one hop so shopper IPs are seen.
+      - key: TRUST_PROXY
+        value: "1"
+      - key: DIGISMARTSHOPPE_STORE_SLUG
+        value: radhes-thugil
+      - key: DIGISMARTSHOPPE_API_BASE_URL
+        value: https://digismartshoppe-staging-api.onrender.com
+      - key: DIGISMARTSHOPPE_WEB_BASE_URL
+        value: https://digismartshoppe-staging-web.onrender.com
+      - key: STORE_REGION
+        value: IN
+      - key: STORE_COUNTRY
+        value: India
+      - key: STORE_LOCALE
+        value: en-IN
+      - key: STORE_CURRENCY
+        value: INR
+      # Optional: only for the separate local /api/products and /api/orders endpoints.
+      - key: MONGODB_URI
+        sync: false
