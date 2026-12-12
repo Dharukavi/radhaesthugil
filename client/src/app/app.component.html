@@ -1,0 +1,89 @@
+<a class="skip-link" href="#main">Skip to content</a>
+
+<header class="site-header" [class.is-scrolled]="scrolled()">
+  <div class="wrap header-inner">
+    <button class="icon-btn menu-btn" type="button" (click)="menuOpen.set(!menuOpen())" [attr.aria-expanded]="menuOpen()" aria-controls="main-nav" aria-label="Menu">
+      <span class="burger" [class.open]="menuOpen()"><i></i><i></i><i></i></span>
+    </button>
+
+    <a class="brand" routerLink="/" aria-label="Radhe’s Thugil home">
+      <img src="assets/radhe-thugil-logo.jpeg" alt="" width="52" height="52" />
+      <span><strong>Radhe’s Thugil</strong><small>little things, made with love</small></span>
+    </a>
+
+    <nav id="main-nav" class="main-nav" [class.open]="menuOpen()" aria-label="Main">
+      <a routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">Home</a>
+      <a routerLink="/shop" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">Shop</a>
+      @for (c of store.categories(); track c._id) {
+        <a [routerLink]="['/shop']" [queryParams]="{ category: c.slug }">{{ c.name }}</a>
+      }
+      <a routerLink="/about" routerLinkActive="active">Our story</a>
+      <a routerLink="/contact" routerLinkActive="active">Contact</a>
+    </nav>
+
+    <div class="header-actions">
+      <button class="icon-btn" type="button" (click)="toggleSearch()" aria-label="Search" [attr.aria-expanded]="searchOpen()">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+      </button>
+      <button class="icon-btn bag-btn" type="button" (click)="cart.drawerOpen.set(true)" aria-label="Open cart">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l-1 12H6L5 8Z" /><path d="M9 8V6a3 3 0 0 1 6 0v2" /></svg>
+        @if (cart.count()) { <span class="bag-count">{{ cart.count() }}</span> }
+      </button>
+    </div>
+  </div>
+
+  @if (searchOpen()) {
+    <form class="search-bar" (ngSubmit)="search()" role="search">
+      <div class="wrap">
+        <input id="site-search" type="search" name="q" [(ngModel)]="query" placeholder="Search swaddles, diapers, rompers…" aria-label="Search products" />
+        <button class="btn btn-dark" type="submit">Search</button>
+      </div>
+    </form>
+  }
+</header>
+@if (menuOpen()) { <div class="scrim" (click)="menuOpen.set(false)"></div> }
+
+<main id="main"><router-outlet /></main>
+
+<footer class="site-footer">
+  <div class="wrap footer-grid">
+    <div class="footer-brand">
+      <img src="assets/radhe-thugil-logo.jpeg" alt="Radhe’s Thugil" width="88" height="80" loading="lazy" />
+      <p>Soft, breathable muslin essentials for little ones, made with love{{ store.city() ? ' in ' + store.city() : '' }}.</p>
+      <div class="socials">
+        @if (store.instagram()) { <a [href]="store.instagram()" target="_blank" rel="noopener" aria-label="Instagram"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5" /><circle cx="12" cy="12" r="4" /><circle cx="17.5" cy="6.5" r="1" /></svg></a> }
+        @if (store.facebook()) { <a [href]="store.facebook()" target="_blank" rel="noopener" aria-label="Facebook"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 8h3V4h-3a4 4 0 0 0-4 4v3H7v4h3v6h4v-6h3l1-4h-4V8Z" /></svg></a> }
+        @if (whatsapp.available()) { <a [href]="whatsapp.generalLink()" target="_blank" rel="noopener" aria-label="WhatsApp"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1.3-4A8 8 0 1 1 8 18.7L4 20Z" /><path d="M9 9.5c.5 2.5 2.5 4.5 5 5l1-1.5-1.8-.8-.7.8a4 4 0 0 1-2-2l.8-.7L10.5 8.5 9 9.5Z" /></svg></a> }
+      </div>
+    </div>
+    <nav aria-label="Shop">
+      <h3>Shop</h3>
+      <a routerLink="/shop">All products</a>
+      @for (c of store.categories(); track c._id) { <a routerLink="/shop" [queryParams]="{ category: c.slug }">{{ c.name }}</a> }
+    </nav>
+    <nav aria-label="Support">
+      <h3>Support</h3>
+      <a routerLink="/policies" fragment="shipping">Shipping</a>
+      <a routerLink="/policies" fragment="returns">Returns & exchanges</a>
+      <a routerLink="/policies" fragment="care">Fabric care</a>
+      <a routerLink="/cart">Your cart</a>
+      <a routerLink="/about">Our story</a>
+    </nav>
+    <div>
+      <h3>Get in touch</h3>
+      @if (whatsapp.available()) { <a [href]="whatsapp.generalLink()" target="_blank" rel="noopener">Chat on WhatsApp</a> }
+      @if (store.email()) { <a [href]="'mailto:' + store.email()">{{ store.email() }}</a> }
+      @if (store.phone()) { <a [href]="'tel:' + store.phone()">{{ store.phone() }}</a> }
+      @if (store.city()) { <span>{{ store.city() }}, India</span> }
+    </div>
+  </div>
+  <div class="wrap footer-bottom"><span>© {{ year }} Radhe’s Thugil</span><span>Prices in {{ store.currency() }}</span></div>
+</footer>
+
+@if (whatsapp.available()) {
+  <a class="wa-float" [href]="whatsapp.generalLink()" target="_blank" rel="noopener" aria-label="Chat with us on WhatsApp">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1.3-4A8 8 0 1 1 8 18.7L4 20Z" /><path d="M9 9.5c.5 2.5 2.5 4.5 5 5l1-1.5-1.8-.8-.7.8a4 4 0 0 1-2-2l.8-.7L10.5 8.5 9 9.5Z" /></svg>
+  </a>
+}
+
+<rt-mini-cart />

@@ -1,0 +1,105 @@
+@if (product(); as p) {
+  <section class="section product-page">
+    <div class="wrap">
+      <nav class="crumbs" aria-label="Breadcrumb">
+        <a routerLink="/">Home</a><span>/</span><a routerLink="/shop">Shop</a>
+        @if (p.category) { <span>/</span><a routerLink="/shop" [queryParams]="{ category: p.category.slug || p.category._id }">{{ p.category.name }}</a> }
+      </nav>
+
+      <div class="pdp">
+        <div class="gallery">
+          <div class="gallery-main">
+            <img [src]="mainImage()" [alt]="images()[imageIndex()]?.alt || p.name" width="1000" height="1000" />
+            @if (!available()) { <span class="badge badge-muted">Sold out</span> } @else if (discount()) { <span class="badge">-{{ discount() }}%</span> }
+          </div>
+          @if (images().length > 1) {
+            <div class="thumbs">
+              @for (img of images(); track $index) {
+                <button type="button" [class.active]="imageIndex() === $index" (click)="imageIndex.set($index)" [attr.aria-label]="'Show image ' + ($index + 1)">
+                  <img [src]="thumb(img.url)" alt="" width="80" height="80" loading="lazy" />
+                </button>
+              }
+            </div>
+          }
+        </div>
+
+        <div class="pdp-info">
+          @if (p.category) { <p class="eyebrow">{{ p.category.name }}</p> }
+          <h1>{{ p.name }}</h1>
+          <div class="price big">
+            <strong>{{ store.formatPrice(p.price) }}</strong>
+            @if (discount()) { <del>{{ store.formatPrice(p.compareAtPrice!) }}</del><span class="save">Save {{ discount() }}%</span> }
+            @if (p.priceUnit) { <small>{{ p.priceUnit }}</small> }
+          </div>
+          <p class="stock" [class.out]="!available()">
+            @if (!available()) { Currently sold out }
+            @else if (stock() > 0 && stock() <= 5) { Only {{ stock() }} left }
+            @else { In stock }
+          </p>
+
+          @if (p.sizesEnabled) {
+            <fieldset class="sizes">
+              <legend>Size @if (size()) { <span>: {{ size() }}</span> }</legend>
+              @for (s of p.sizes; track s.name) {
+                <button type="button" [class.active]="size() === s.name" [disabled]="!s.isAvailable || s.stockQuantity < 1" (click)="pickSize(s.name)" [attr.aria-pressed]="size() === s.name">{{ s.name }}</button>
+              }
+            </fieldset>
+          }
+
+          <div class="buy-row">
+            <div class="qty big" aria-label="Quantity">
+              <button type="button" (click)="changeQty(-1)" [disabled]="quantity() <= 1" aria-label="Decrease quantity">−</button>
+              <span>{{ quantity() }}</span>
+              <button type="button" (click)="changeQty(1)" [disabled]="quantity() >= stock()" aria-label="Increase quantity">+</button>
+            </div>
+            <button class="btn btn-dark grow" type="button" [disabled]="!canAdd()" (click)="add()">
+              {{ !available() ? 'Sold out' : needsSize() ? 'Choose a size' : 'Add to Cart' }}
+            </button>
+          </div>
+          @if (canAdd()) {
+            <button class="btn btn-outline btn-block" type="button" (click)="buyNow()">Buy it now</button>
+          }
+          @if (cartMessage()) { <p class="notice small" role="alert">{{ cartMessage() }}</p> }
+          @if (whatsapp.available() && store.canOrder() && available()) {
+            <a class="btn btn-wa btn-block" [href]="waLink()" target="_blank" rel="noopener" [class.disabled]="needsSize()" [attr.aria-disabled]="needsSize()" (click)="needsSize() && $event.preventDefault()">Order via WhatsApp</a>
+          }
+          @if (!store.canOrder() && store.data()) { <p class="notice small">The store isn’t taking new orders right now.</p> }
+
+          <ul class="pdp-perks">
+            @if (store.highlights()[0]) { <li>🚚 {{ store.highlights()[0] }}</li> }
+            <li>💬 Sizes and delivery confirmed with you on WhatsApp</li>
+            <li>🌿 Soft, breathable fabric for delicate skin</li>
+          </ul>
+
+          <details class="pdp-desc" open>
+            <summary>Description</summary>
+            @for (para of paragraphs(); track $index) {
+              <p>@for (line of para; track $index) { {{ line }}@if (!$last) {<br />} }</p>
+            }
+          </details>
+          <details class="pdp-desc">
+            <summary>Care & delivery</summary>
+            <p>Wash in cold water with a mild detergent and dry in the shade. See our <a routerLink="/policies">shipping and returns</a> for details.</p>
+          </details>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  @if (related().length) {
+    <section class="section section-tint">
+      <div class="wrap">
+        <h2 class="section-title">You may also like</h2>
+        <div class="grid products">@for (r of related(); track r._id) { <rt-product-card [product]="r" /> }</div>
+      </div>
+    </section>
+  }
+} @else if (store.loading() || !store.data()) {
+  @if (store.error()) {
+    <section class="section"><div class="wrap notice">We couldn’t load this product. <button class="link-btn" type="button" (click)="store.load(true)">Try again</button></div></section>
+  } @else {
+    <section class="section"><div class="wrap pdp"><div class="skeleton tall"></div><div><div class="skeleton line"></div><div class="skeleton line short"></div></div></div></section>
+  }
+} @else {
+  <section class="section"><div class="wrap notice center"><h1>Product not found</h1><p>This item may have been removed or is no longer available.</p><a class="btn btn-dark" routerLink="/shop">Back to shop</a></div></section>
+}

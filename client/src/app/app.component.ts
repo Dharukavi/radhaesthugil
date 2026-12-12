@@ -1,0 +1,51 @@
+import { Component, HostListener, OnInit, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { filter } from 'rxjs';
+import { MiniCartComponent } from './components/mini-cart/mini-cart.component';
+import { CartService } from './services/cart.service';
+import { StoreService } from './services/store.service';
+import { WhatsappService } from './services/whatsapp.service';
+
+@Component({
+  selector: 'rt-root',
+  standalone: true,
+  imports: [FormsModule, RouterLink, RouterLinkActive, RouterOutlet, MiniCartComponent],
+  templateUrl: './app.component.html',
+})
+export class AppComponent implements OnInit {
+  readonly cart = inject(CartService);
+  readonly store = inject(StoreService);
+  readonly whatsapp = inject(WhatsappService);
+  private readonly router = inject(Router);
+  readonly year = new Date().getFullYear();
+  readonly menuOpen = signal(false);
+  readonly searchOpen = signal(false);
+  readonly scrolled = signal(false);
+  query = '';
+
+  ngOnInit(): void {
+    this.store.load();
+    this.router.events.pipe(filter(e => e instanceof NavigationEnd)).subscribe(() => {
+      this.menuOpen.set(false);
+      this.searchOpen.set(false);
+    });
+  }
+
+  @HostListener('window:scroll')
+  onScroll(): void { this.scrolled.set(window.scrollY > 10); }
+
+  @HostListener('document:keydown.escape')
+  onEscape(): void { this.searchOpen.set(false); this.menuOpen.set(false); this.cart.drawerOpen.set(false); }
+
+  toggleSearch(): void {
+    this.searchOpen.update(v => !v);
+    if (this.searchOpen()) setTimeout(() => document.getElementById('site-search')?.focus());
+  }
+
+  search(): void {
+    const q = this.query.trim();
+    this.router.navigate(['/shop'], { queryParams: q ? { q } : {} });
+    this.query = '';
+  }
+}

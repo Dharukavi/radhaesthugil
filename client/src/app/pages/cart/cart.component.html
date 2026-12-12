@@ -1,0 +1,210 @@
+<section class="page-banner">
+  <div class="wrap">
+    <p class="eyebrow">Your shopping bag</p>
+    <h1>{{ step() === 'done' ? 'Order placed' : step() === 'checkout' ? 'Checkout' : 'Your Cart' }}</h1>
+    <ol class="steps" aria-label="Checkout progress">
+      <li [class.current]="step() === 'cart'" [class.done]="step() !== 'cart'"><span>1</span> Cart</li>
+      <li [class.current]="step() === 'checkout'" [class.done]="step() === 'done'"><span>2</span> Details</li>
+      <li [class.current]="step() === 'done'"><span>3</span> Confirmation</li>
+    </ol>
+  </div>
+</section>
+
+<section class="section cart-page">
+  <div class="wrap">
+    @if (step() === 'done' && placedOrder(); as order) {
+      <!-- CONFIRMATION -->
+      <div class="confirmation" aria-labelledby="thanks-title">
+        <div class="confirmation-icon" aria-hidden="true">✓</div>
+        <h2 id="thanks-title">Thank you, {{ order.customer.name }}!</h2>
+        <p>Your order <strong>{{ order.orderNumber }}</strong> has been placed. {{ store.storeName() }} will confirm it with you shortly.</p>
+        @if (confirmationLink()) {
+          <a class="btn btn-wa" [href]="confirmationLink()" target="_blank" rel="noopener noreferrer">Send my order on WhatsApp</a>
+          <p class="fine">Sending it on WhatsApp gets you the fastest confirmation.</p>
+        }
+
+        <div class="order-summary">
+          <h2>Order summary</h2>
+          <ul class="summary-items">
+            @for (item of order.items; track $index) {
+              <li>
+                <span class="summary-thumb">
+                  @if (item.image) { <img [src]="item.image" alt="" loading="lazy" /> } @else { <span aria-hidden="true">{{ item.name.charAt(0) }}</span> }
+                  <span class="thumb-qty">{{ item.quantity }}</span>
+                </span>
+                <span class="summary-name">{{ placedItemLabel(item) }}</span>
+                <strong>{{ store.formatPrice(item.subtotal) }}</strong>
+              </li>
+            }
+          </ul>
+          <div class="sum"><span>Subtotal</span><span>{{ store.formatPrice(order.subtotal) }}</span></div>
+          <div class="sum"><span>Delivery</span><span>{{ order.shippingFee ? store.formatPrice(order.shippingFee) : 'Free' }}</span></div>
+          <div class="sum total"><span>Total</span><span>{{ store.formatPrice(order.total) }}</span></div>
+          <p class="fine">Payment: {{ order.paymentMethod === 'COD' ? 'Cash on delivery' : 'Bank transfer / other — the store will send payment details' }}</p>
+        </div>
+
+        <div class="contact-actions">
+          @if (receiptUrl()) { <a class="btn btn-outline" [href]="receiptUrl()" target="_blank" rel="noopener">Print receipt</a> }
+          <a class="btn btn-dark" routerLink="/shop">Continue shopping</a>
+        </div>
+      </div>
+    } @else {
+      @if (store.loading()) { <p class="notice small" role="status">Checking product availability…</p> }
+      @if (store.error()) {
+        <p class="notice small" role="alert">Unable to refresh product availability. Please try again before placing your order.
+          <button class="link-btn" type="button" (click)="store.load(true)">Try again</button></p>
+      }
+      @if (availabilityMessage()) { <p class="notice small" role="status">{{ availabilityMessage() }}</p> }
+
+      @if (!entries().length && !store.loading()) {
+        <div class="bag-empty">
+          <span>♡</span>
+          <h3>Your cart is empty</h3>
+          <p>Browse the collection and add something you love.</p>
+          <a class="btn btn-dark" routerLink="/shop">Start shopping</a>
+        </div>
+      } @else if (entries().length) {
+        <div class="cart-layout">
+          <div>
+            @if (orderMessage()) { <p class="drawer-note warn">{{ orderMessage() }}</p> }
+
+            @if (step() === 'cart') {
+              <!-- CART ITEMS -->
+              <div class="cart-table">
+                <div class="cart-row cart-head" aria-hidden="true"><span>Product</span><span>Quantity</span><span>Total</span></div>
+                @for (e of entries(); track e.line.productId + e.line.size) {
+                  <article class="cart-row">
+                    <div class="cart-product">
+                      <a [routerLink]="['/product', e.product._id]"><img [src]="thumb(e.product)" [alt]="e.product.name" width="96" height="116" /></a>
+                      <div>
+                        <h3><a [routerLink]="['/product', e.product._id]">{{ e.product.name }}</a></h3>
+                        @if (e.line.size) { <p>Size: {{ e.line.size }}</p> }
+                        <p>{{ store.formatPrice(e.product.price) }} each</p>
+                      </div>
+                    </div>
+                    <div class="qty" role="group" [attr.aria-label]="'Quantity of ' + e.product.name">
+                      <button type="button" (click)="cart.change(e.line, -1, e.product)" [disabled]="e.line.quantity <= 1" [attr.aria-label]="'Decrease quantity of ' + e.product.name">−</button>
+                      <span>{{ e.line.quantity }}</span>
+                      <button type="button" (click)="cart.change(e.line, 1, e.product)" [disabled]="e.line.quantity >= cart.stockFor(e.product, e.line.size)" [attr.aria-label]="'Increase quantity of ' + e.product.name">+</button>
+                    </div>
+                    <div class="cart-total">
+                      <strong>{{ store.formatPrice(e.product.price * e.line.quantity) }}</strong>
+                      <button class="link-btn" type="button" (click)="cart.remove(e.line)" [attr.aria-label]="'Remove ' + e.product.name + ' from cart'">Remove</button>
+                    </div>
+                  </article>
+                }
+              </div>
+              <a class="text-link back-link" routerLink="/shop">← Continue Shopping</a>
+            } @else {
+              <!-- CHECKOUT FORM -->
+              <form class="checkout-form" [formGroup]="form" (ngSubmit)="placeOrder()" novalidate>
+                <fieldset>
+                  <legend>Contact</legend>
+                  <div class="field-grid">
+                    <label class="field"><span>Full name *</span>
+                      <input formControlName="name" autocomplete="name" [attr.aria-invalid]="!!fieldError('name')" />
+                      @if (fieldError('name')) { <small class="field-error">{{ fieldError('name') }}</small> }
+                    </label>
+                    <label class="field"><span>Phone *</span>
+                      <input formControlName="phone" type="tel" inputmode="tel" autocomplete="tel" [attr.aria-invalid]="!!fieldError('phone')" />
+                      @if (fieldError('phone')) { <small class="field-error">{{ fieldError('phone') }}</small> }
+                    </label>
+                    <label class="field"><span>WhatsApp <em>(if different)</em></span>
+                      <input formControlName="whatsapp" type="tel" inputmode="tel" />
+                      @if (fieldError('whatsapp')) { <small class="field-error">{{ fieldError('whatsapp') }}</small> }
+                    </label>
+                    <label class="field"><span>Email <em>(optional)</em></span>
+                      <input formControlName="email" type="email" autocomplete="email" [attr.aria-invalid]="!!fieldError('email')" />
+                      @if (fieldError('email')) { <small class="field-error">{{ fieldError('email') }}</small> }
+                    </label>
+                  </div>
+                </fieldset>
+
+                <fieldset>
+                  <legend>Delivery address</legend>
+                  <div class="field-grid">
+                    <label class="field wide"><span>Address *</span>
+                      <input formControlName="address" autocomplete="street-address" placeholder="House, street, area, landmark" [attr.aria-invalid]="!!fieldError('address')" />
+                      @if (fieldError('address')) { <small class="field-error">{{ fieldError('address') }}</small> }
+                    </label>
+                    <label class="field"><span>City *</span>
+                      <input formControlName="city" autocomplete="address-level2" [attr.aria-invalid]="!!fieldError('city')" />
+                      @if (fieldError('city')) { <small class="field-error">{{ fieldError('city') }}</small> }
+                    </label>
+                    <label class="field"><span>State</span><input formControlName="state" autocomplete="address-level1" /></label>
+                    <label class="field"><span>PIN code</span><input formControlName="postalCode" autocomplete="postal-code" inputmode="numeric" /></label>
+                    <label class="field"><span>Country</span><input formControlName="country" autocomplete="country-name" /></label>
+                  </div>
+                </fieldset>
+
+                <fieldset>
+                  <legend>Payment</legend>
+                  <div class="payment-options">
+                    @for (option of store.paymentOptions(); track option.id) {
+                      <label class="payment-option" [class.selected]="form.controls.paymentMethod.value === option.id">
+                        <input type="radio" formControlName="paymentMethod" [value]="option.id" />
+                        <span><strong>{{ option.label }}</strong><small>{{ option.detail }}</small></span>
+                      </label>
+                    }
+                  </div>
+                </fieldset>
+
+                <label class="field"><span>Order notes <em>(optional)</em></span>
+                  <textarea formControlName="note" rows="3" maxlength="500" placeholder="Delivery instructions, gift message…"></textarea>
+                </label>
+
+                <label class="check"><input type="checkbox" formControlName="remember" /> Save my details on this device for next time</label>
+
+                <div class="hp-field" aria-hidden="true"><label>Leave this empty <input formControlName="website" tabindex="-1" autocomplete="off" /></label></div>
+
+                @if (checkoutError()) { <p class="drawer-note warn" role="alert">{{ checkoutError() }}</p> }
+
+                <div class="form-actions">
+                  <button class="link-btn" type="button" (click)="backToCart()">← Back to cart</button>
+                  <button class="btn btn-dark" type="submit" [disabled]="placing() || !canCheckout()">
+                    {{ placing() ? 'Placing order…' : 'Place order · ' + store.formatPrice(total()) }}
+                  </button>
+                </div>
+              </form>
+            }
+          </div>
+
+          <!-- SUMMARY -->
+          <aside class="order-summary" aria-labelledby="summary-title">
+            <p class="eyebrow">Order summary</p>
+            <h2 id="summary-title">Your Order</h2>
+            @if (step() === 'checkout') {
+              <ul class="summary-items">
+                @for (e of entries(); track e.line.productId + e.line.size) {
+                  <li>
+                    <span class="summary-thumb"><img [src]="thumb(e.product)" alt="" /><span class="thumb-qty">{{ e.line.quantity }}</span></span>
+                    <span class="summary-name">{{ e.product.name }}<small>{{ cartItemDetails(e) }}</small></span>
+                    <strong>{{ store.formatPrice(e.product.price * e.line.quantity) }}</strong>
+                  </li>
+                }
+              </ul>
+            } @else {
+              <div class="sum"><span>Items</span><span>{{ itemCount() }}</span></div>
+            }
+            <div class="sum"><span>Subtotal</span><span>{{ store.formatPrice(subtotal()) }}</span></div>
+            <div class="sum"><span>Delivery</span><span>{{ delivery() ? store.formatPrice(delivery()) : 'Free' }}</span></div>
+            <div class="sum total"><span>Total</span><span>{{ store.formatPrice(total()) }}</span></div>
+            @if (freeLeft() > 0) { <p class="drawer-note">Add {{ store.formatPrice(freeLeft()) }} more for free delivery.</p> }
+            @if (step() === 'cart') {
+              <button class="btn btn-dark btn-block" type="button" (click)="startCheckout()" [disabled]="!canCheckout()">
+                {{ canCheckout() ? 'Proceed to checkout' : 'Checkout unavailable' }}
+              </button>
+            }
+            <ul class="assurances">
+              <li>No account needed</li>
+              <li>The store confirms every order with you</li>
+              @if (store.paymentOptions().length) {
+                <li>{{ store.paymentOptions()[0].label }}{{ store.paymentOptions().length > 1 ? ' or ' + store.paymentOptions()[1].label.toLowerCase() : '' }}</li>
+              }
+            </ul>
+          </aside>
+        </div>
+      }
+    }
+  </div>
+</section>

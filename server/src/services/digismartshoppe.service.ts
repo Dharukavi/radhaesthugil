@@ -1,0 +1,57 @@
+import { storeConfig } from '../config/store.js';
+
+interface DigiStorefront {
+  store: {
+    slug: string;
+    storeName: string;
+    country?: string;
+    settings?: { regional?: { country?: string; currency?: string; timezone?: string } };
+  };
+  products: unknown[];
+  selectedCountry?: string;
+}
+
+const apiBaseUrl = (process.env.DIGISMARTSHOPPE_API_BASE_URL ?? 'https://digismartshoppe-staging-api.onrender.com').replace(/\/+$/, '');
+const cachedStorefronts = new Map<string, { value: DigiStorefront; expiresAt: number }>();
+
+export async function getDigiSmartShoppeStorefront(country?: string): Promise<DigiStorefront> {
+  const cacheKey = country ?? 'default';
+  const cachedStorefront = cachedStorefronts.get(cacheKey);
+  if (cachedStorefront && cachedStorefront.expiresAt > Date.now()) return cachedStorefront.value;
+
+  const endpoint = new URL(`${apiBaseUrl}/api/storefront/${encodeURIComponent(storeConfig.storeSlug)}`);
+  if (country) endpoint.searchParams.set('country', country);
+  const response = await fetch(endpoint, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(20000) });
+  if (!response.ok) throw new Error(`DigiSmartShoppe storefront request failed with HTTP ${response.status}.`);
+
+  const storefront = await response.json() as DigiStorefront;
+  if (!storefront.store || storefront.store.slug !== storeConfig.storeSlug || !Array.isArray(storefront.products)) {
+    throw new Error('DigiSmartShoppe returned a different or invalid storefront.');
+  }
+  cachedStorefronts.set(cacheKey, { value: storefront, expiresAt: Date.now() + 30_000 });
+  return storefront;
+}
+
+const webBaseUrl = (process.env.DIGISMARTSHOPPE_WEB_BASE_URL ?? 'https://digismartshoppe-staging-web.onrender.com').replace(/\/+$/, '');
+
+export interface DigiOrderResult { status: number; body: Record<string, unknown> }
+
+/**
+ * Places a shopper's order through DigiSmartShoppe's public checkout
+ * (POST /api/storefront/:slug/orders). DigiSmartShoppe recomputes prices,
+ * stock, delivery and totals, so the order shows up in the seller's dashboard.
+ */
+export async function placeDigiSmartShoppeOrder(order: unknown, shopperIp?: string): Promise<DigiOrderResult> {
+  const endpoint = `${apiBaseUrl}/api/storefront/${encodeURIComponent(storeConfig.storeSlug)}/orders`;
+  const headers: Record<string, string> = { accept: 'application/json', 'content-type': 'application/json' };
+  if (shopperIp) headers['x-forwarded-for'] = shopperIp;
+  const response = await fetch(endpoint, { method: 'POST', headers, body: JSON.stringify(order), signal: AbortSignal.timeout(30000) });
+  let body: Record<string, unknown> = {};
+  try { body = await response.json() as Record<string, unknown>; } catch { /* non-JSON error page */ }
+  if (response.ok && typeof body['receiptToken'] === 'string' && body['receiptToken']) {
+    body['receiptUrl'] = `${webBaseUrl}/receipt/${encodeURIComponent(body['receiptToken'] as string)}`;
+  }
+  // The storefront is cached for 30 seconds; drop it so stock refreshes after an order.
+  if (response.ok) cachedStorefronts.clear();
+  return { status: response.status, body };
+}

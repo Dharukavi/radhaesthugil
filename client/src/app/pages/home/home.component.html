@@ -1,0 +1,140 @@
+<section class="hero" aria-roledescription="carousel" aria-label="Featured">
+  <div class="hero-track" [style.transform]="'translateX(-' + slide() * 100 + '%)'">
+    @for (b of banners; track $index) {
+      <div class="slide tone-{{ b.tone }}" role="group" aria-roledescription="slide" [attr.aria-label]="($index + 1) + ' of ' + banners.length" [attr.aria-hidden]="slide() !== $index" [attr.inert]="slide() === $index ? null : ''">
+        <div class="wrap slide-inner">
+          <div class="slide-copy">
+            <p class="eyebrow">{{ b.eyebrow }}</p>
+            @if ($index === 0) { <h1 class="slide-title">{{ b.title }} <em>{{ b.highlight }}</em></h1> } @else { <h2 class="slide-title">{{ b.title }} <em>{{ b.highlight }}</em></h2> }
+            <p>{{ b.text }}</p>
+            <a class="btn btn-light" [routerLink]="b.link">{{ b.cta }} <span aria-hidden="true">→</span></a>
+          </div>
+          <div class="slide-art"><img [src]="b.image" alt="" [attr.fetchpriority]="$index === 0 ? 'high' : null" [attr.loading]="$index === 0 ? null : 'lazy'" width="520" height="620" /></div>
+        </div>
+      </div>
+    }
+  </div>
+  <button class="hero-arrow prev" type="button" (click)="go(slide() - 1)" aria-label="Previous slide">‹</button>
+  <button class="hero-arrow next" type="button" (click)="go(slide() + 1)" aria-label="Next slide">›</button>
+  <div class="hero-dots">
+    @for (b of banners; track $index) {
+      <button type="button" [class.active]="slide() === $index" (click)="go($index)" [attr.aria-label]="'Show slide ' + ($index + 1)" [attr.aria-current]="slide() === $index"></button>
+    }
+  </div>
+</section>
+
+<div class="policy-strip" aria-label="Store highlights">
+  <div class="marquee">
+    @for (round of [0, 1]; track round) {
+      <div class="marquee-track" [attr.aria-hidden]="round === 1">
+        @for (item of store.highlights(); track $index) { <span>{{ item }}</span><i aria-hidden="true">✿</i> }
+      </div>
+    }
+  </div>
+</div>
+
+@if (categories().length) {
+  <section class="section">
+    <div class="wrap">
+      <h2 class="section-title">Shop by category</h2>
+      <div class="cat-grid">
+        @for (c of categories(); track c._id) {
+          <a class="cat-tile" routerLink="/shop" [queryParams]="{ category: c.slug }">
+            <span class="cat-img"><img [src]="c.image" [alt]="c.name" loading="lazy" width="480" height="600" /></span>
+            <span class="cat-name">{{ c.name }}</span>
+            <span class="btn btn-small">Shop now</span>
+          </a>
+        }
+        <a class="cat-tile" routerLink="/shop">
+          <span class="cat-img"><img src="assets/muslin-clothing.jpeg" alt="All products" loading="lazy" width="480" height="600" /></span>
+          <span class="cat-name">Everything</span>
+          <span class="btn btn-small">Shop now</span>
+        </a>
+      </div>
+    </div>
+  </section>
+}
+
+<section class="section section-tint">
+  <div class="wrap">
+    <div class="section-head">
+      <h2 class="section-title">New arrivals</h2>
+      <a class="text-link" routerLink="/shop">View all →</a>
+    </div>
+    @if (store.loading() && !store.data()) {
+      <div class="grid products">@for (i of [1, 2, 3, 4]; track i) { <div class="skeleton"></div> }</div>
+    } @else if (store.error()) {
+      <p class="notice">The collection is taking a little longer to load. <button class="link-btn" type="button" (click)="store.load(true)">Try again</button></p>
+    } @else {
+      <div class="grid products">
+        @for (p of newArrivals(); track p._id) { <rt-product-card [product]="p" /> }
+        @empty { <p class="notice">New little finds are on their way. Check back soon.</p> }
+      </div>
+    }
+  </div>
+</section>
+
+@if (onSale().length) {
+  <section class="section">
+    <div class="wrap">
+      <div class="section-head">
+        <h2 class="section-title">On offer</h2>
+        <a class="text-link" routerLink="/shop" [queryParams]="{ sort: 'offer' }">See all offers →</a>
+      </div>
+      <div class="grid products">@for (p of onSale(); track p._id) { <rt-product-card [product]="p" /> }</div>
+    </div>
+  </section>
+}
+
+<section class="section why">
+  <div class="wrap why-grid">
+    <div class="why-art"><img src="assets/gentle-fabrics.jpeg" alt="A baby resting on soft muslin" loading="lazy" width="560" height="700" /></div>
+    <div class="why-copy">
+      <p class="eyebrow">Why choose us</p>
+      <h2>Soft starts, <em>made with love</em></h2>
+      <p>At Radhe’s Thugil we make gentle, breathable essentials for babies and little ones, from the first swaddle to everyday outfits. Every piece is chosen for comfort, easy care and lots of cuddles.</p>
+      <ul class="why-list">
+        @for (w of whyMuslin; track w.title) { <li><strong>{{ w.title }}</strong><span>{{ w.text }}</span></li> }
+      </ul>
+      <a class="btn btn-dark" routerLink="/about">Read our story</a>
+    </div>
+  </div>
+</section>
+
+<section class="promises">
+  <div class="wrap promise-grid">
+    @for (p of promises; track p.title) {
+      <div class="promise"><span aria-hidden="true">{{ p.icon }}</span><div><strong>{{ p.title }}</strong><p>{{ p.text }}</p></div></div>
+    }
+  </div>
+</section>
+
+@if (reviews.length) {
+  <section class="section reviews">
+    <div class="wrap">
+      <h2 class="section-title light">Our happy customers</h2>
+      <div class="review-grid">
+        @for (r of reviews; track $index) {
+          <figure class="review">
+            <div class="stars" aria-label="5 out of 5">★★★★★</div>
+            <blockquote>“{{ r.text }}”</blockquote>
+            <figcaption><strong>{{ r.name }}</strong><span>{{ r.place }}</span></figcaption>
+          </figure>
+        }
+      </div>
+    </div>
+  </section>
+}
+
+@if (store.instagram()) {
+  <section class="section insta">
+    <div class="wrap insta-inner">
+      <div>
+        <p class="eyebrow">Follow along</p>
+        <h2>Join our little circle on Instagram</h2>
+        <p>New arrivals, styling ideas and happy little faces.</p>
+      </div>
+      <a class="btn btn-dark" [href]="store.instagram()" target="_blank" rel="noopener">Follow us on Instagram</a>
+    </div>
+  </section>
+}

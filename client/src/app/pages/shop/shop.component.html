@@ -1,0 +1,73 @@
+<section class="page-banner">
+  <div class="wrap">
+    <nav class="crumbs" aria-label="Breadcrumb"><a routerLink="/">Home</a><span>/</span><a routerLink="/shop">Shop</a>@if (activeCategory()) {<span>/</span><span>{{ activeCategory()!.name }}</span>}</nav>
+    <h1>{{ title() }}</h1>
+  </div>
+</section>
+
+<section class="section shop">
+  <div class="wrap shop-layout">
+    <aside class="filters" [class.open]="filtersOpen()" aria-label="Filters">
+      <div class="filters-head"><h2>Filter</h2><button class="icon-btn" type="button" (click)="filtersOpen.set(false)" aria-label="Close filters">✕</button></div>
+
+      <form class="filter-block" (ngSubmit)="search(q.value)">
+        <label for="shop-q">Search</label>
+        <div class="search-inline"><input #q id="shop-q" type="search" [value]="query()" placeholder="Search products" /><button type="submit" aria-label="Search">→</button></div>
+      </form>
+
+      <div class="filter-block">
+        <h3>Categories</h3>
+        <button type="button" class="filter-link" [class.active]="!category()" (click)="set({ category: null })">All products <span>{{ store.products().length }}</span></button>
+        @for (c of store.categories(); track c._id) {
+          <button type="button" class="filter-link" [class.active]="activeCategory()?._id === c._id" (click)="set({ category: c.slug }); filtersOpen.set(false)">{{ c.name }} <span>{{ c.count }}</span></button>
+        }
+      </div>
+
+      <div class="filter-block">
+        <h3>Availability</h3>
+        <label class="check"><input type="checkbox" [checked]="inStockOnly()" (change)="set({ stock: inStockOnly() ? null : '1' })" /> In stock only</label>
+      </div>
+
+      @if (store.markets().length) {
+        <div class="filter-block">
+          <label for="market">Shopping country</label>
+          <select id="market" [ngModel]="store.country()" (ngModelChange)="store.setCountry($event)">
+            <option value="">Store default</option>
+            @for (m of store.markets(); track m.country) { <option [value]="m.country">{{ m.name }} ({{ m.currency }})</option> }
+          </select>
+        </div>
+      }
+    </aside>
+    @if (filtersOpen()) { <div class="scrim" (click)="filtersOpen.set(false)"></div> }
+
+    <div class="shop-main">
+      <div class="toolbar">
+        <span>{{ results().length }} {{ results().length === 1 ? 'product' : 'products' }}</span>
+        <div class="toolbar-actions">
+          <button class="btn btn-outline btn-small filter-toggle" type="button" (click)="filtersOpen.set(true)">Filter</button>
+          <label class="sort"><span class="sr-only">Sort by</span>
+            <select [ngModel]="sort()" (ngModelChange)="set({ sort: $event === 'new' ? null : $event })">
+              <option value="new">Newest</option>
+              <option value="price-asc">Price: low to high</option>
+              <option value="price-desc">Price: high to low</option>
+              <option value="offer">On offer</option>
+            </select>
+          </label>
+        </div>
+      </div>
+
+      @if (store.loading() && !store.data()) {
+        <div class="grid products">@for (i of [1, 2, 3, 4, 5, 6]; track i) { <div class="skeleton"></div> }</div>
+      } @else if (store.error()) {
+        <p class="notice">The collection is temporarily unavailable. <button class="link-btn" type="button" (click)="store.load(true)">Try again</button></p>
+      } @else {
+        <div class="grid products">
+          @for (p of results(); track p._id) { <rt-product-card [product]="p" /> }
+          @empty {
+            <div class="notice">No products match these filters. <button class="link-btn" type="button" (click)="clear()">Clear filters</button></div>
+          }
+        </div>
+      }
+    </div>
+  </div>
+</section>
