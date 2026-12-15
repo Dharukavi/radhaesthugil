@@ -1,9 +1,35 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
-import { DigiCategory, DigiProduct, OrderRequest, OrderResponse, PaymentMethod, StorefrontData } from '../models';
+import { DigiCategory, DigiProduct, OrderRequest, OrderResponse, PackageDimensions, PaymentMethod, Receipt, StorefrontData } from '../models';
+import { ShippingSpeed, availableSpeeds, calculatePerKgShipping, calculateWeightShippingFee, orderWeight } from '../utils/shipping';
 
 export type ShopCategory = DigiCategory & { slug: string; image: string; count: number };
+
+/** What delivery costs for a cart, worked out the same way as DigiSmartShoppe's cart. */
+export interface DeliveryQuote {
+  fee: number;
+  /** Text for the summary's Delivery row. */
+  label: string;
+  /** Blocks checkout: a product has no weight, or rates aren't set for this destination. */
+  blockingError: string;
+  /** Per-kg shipping: the shopper still has to pick a state, or the store doesn't deliver there. */
+  stateError: string;
+  perKg: boolean;
+  speeds: ShippingSpeed[];
+  speed: ShippingSpeed;
+}
+
+export interface DeliveryInput {
+  lines: { weightKg: number | null; dimensionsCm: PackageDimensions | null; quantity: number }[];
+  subtotal: number;
+  state?: string;
+  postalCode?: string;
+  speed?: ShippingSpeed;
+  paymentMethod?: string;
+  /** Before the address step the per-kg charge reads "Calculated at checkout". */
+  atCheckout?: boolean;
+}
 
 /**
  * Single source of truth for the DigiSmartShoppe storefront.
@@ -52,7 +78,8 @@ export class StoreService {
   readonly highlights = computed(() => {
     const items: string[] = [];
     const s = this.shipping();
-    if (s?.enabled && s.method !== 'free' && s.fee > 0) items.push(`Flat ${this.formatPrice(s.fee)} delivery`);
+    if (s?.enabled && s.method === 'flat-rate' && s.fee > 0) items.push(`Flat ${this.formatPrice(s.fee)} delivery`);
+    if (s?.enabled && (s.method === 'per-kg' || s.method === 'weight-based')) items.push('Delivery charged by weight');
     if (s?.enabled && s.freeShippingEnabled && s.freeShippingThreshold > 0) items.push(`Free delivery over ${this.formatPrice(s.freeShippingThreshold)}`);
     if (s && (!s.enabled || s.method === 'free')) items.push('Free delivery');
     items.push('Orders confirmed on WhatsApp', '100% cotton muslin', 'Gentle on delicate skin');
@@ -114,15 +141,77 @@ export class StoreService {
     return this.products().find(p => p._id === id);
   }
 
-  /** Shipping fee using the same rules as DigiSmartShoppe's own cart. */
-  shippingFee(subtotal: number): number {
+  /** Loads a placed order's receipt from its private link token. */
+  receipt(token: string): Observable<{ success: boolean; receipt: Receipt }> {
+    return this.http.get<{ success: boolean; receipt: Receipt }>(`/api/receipts/${encodeURIComponent(token)}`);
+  }
+
+  /** States to choose from with per-kg shipping; null means free text (as in DigiSmartShoppe). */
+  shippingStates(): string[] | null {
     const s = this.shipping();
-    if (!s || !s.enabled || s.method === 'free' || (s.freeShippingEnabled && subtotal >= s.freeShippingThreshold)) return 0;
-    return s.fee;
+    const rate = s?.enabled && s.method === 'per-kg' ? s.stateRate : null;
+    if (!rate) return null;
+    if (!rate.otherStates) return rate.states.map(state => state.name);
+    return s?.stateRegions?.length ? s.stateRegions : null;
+  }
+
+  /** Delivery charge with DigiSmartShoppe's rules: free, flat rate, weight tiers or rate per kg by state. */
+  delivery(input: DeliveryInput): DeliveryQuote {
+    const s = this.shipping();
+    const free = !!s?.freeShippingEnabled && input.subtotal >= (s?.freeShippingThreshold ?? 0);
+    const quote: DeliveryQuote = { fee: 0, label: 'Free', blockingError: '', stateError: '', perKg: false, speeds: ['standard'], speed: 'standard' };
+    if (!s || !s.enabled || s.method === 'free') return quote;
+    const missingWeight = input.lines.some(l => !Number.isFinite(l.weightKg) || (l.weightKg ?? 0) <= 0);
+    const weightError = 'A product is missing its shipping weight. Contact the store before placing this order.';
+    const rateError = 'Shipping rates are not configured for this destination. Contact the store before placing this order.';
+
+    if (s.method === 'per-kg') {
+      quote.perKg = true;
+      if (input.lines.length && missingWeight) quote.blockingError = weightError;
+      else if (input.lines.length && !s.stateRate) quote.blockingError = rateError;
+      quote.speeds = availableSpeeds(s.stateRate, input.state ?? '');
+      quote.speed = input.speed && quote.speeds.includes(input.speed) ? input.speed : 'standard';
+      const weight = orderWeight(input.lines, s.stateRate?.volumetricDivisor ?? 0);
+      const result = calculatePerKgShipping({
+        rate: s.stateRate,
+        state: input.state ?? '',
+        postalCode: input.postalCode ?? '',
+        weightKg: weight.weightKg,
+        volumetricKg: weight.volumetricKg,
+        speed: quote.speed,
+        subtotal: input.subtotal,
+        paymentMethod: input.paymentMethod ?? '',
+        freeShipping: free,
+      });
+      // DigiSmartShoppe checks the state on the order, so ask for it before quoting.
+      if (!(input.state ?? '').trim() && !quote.blockingError) {
+        quote.stateError = 'Select a state to calculate shipping.';
+        quote.label = input.atCheckout ? 'Choose a state' : 'Calculated at checkout';
+        return quote;
+      }
+      if (result.error !== undefined) {
+        if (!quote.blockingError) quote.stateError = result.error;
+        quote.label = input.atCheckout ? 'Choose a state' : 'Calculated at checkout';
+        return quote;
+      }
+      quote.fee = result.fee;
+    } else if (free) {
+      return quote;
+    } else if (s.method === 'weight-based') {
+      const total = input.lines.reduce((sum, l) => sum + (l.weightKg ?? 0) * l.quantity, 0);
+      const fee = calculateWeightShippingFee(total, s.weightTiers);
+      if (input.lines.length && missingWeight) quote.blockingError = weightError;
+      else if (input.lines.length && fee === null) quote.blockingError = rateError;
+      quote.fee = fee ?? 0;
+    } else {
+      quote.fee = s.fee;
+    }
+    quote.label = quote.fee ? this.formatPrice(quote.fee) : 'Free';
+    return quote;
   }
 
   formatPrice(amount: number): string {
-    return new Intl.NumberFormat(this.locale(), { style: 'currency', currency: this.currency(), maximumFractionDigits: 0 }).format(amount);
+    return new Intl.NumberFormat(this.locale(), { style: 'currency', currency: this.currency(), minimumFractionDigits: Number.isInteger(amount) ? 0 : 2, maximumFractionDigits: Number.isInteger(amount) ? 0 : 2 }).format(amount);
   }
 
   /** Price format used in WhatsApp messages, matching DigiSmartShoppe (e.g. "INR 150.00"). */
@@ -137,11 +226,17 @@ export class StoreService {
 
 export function inStock(p: DigiProduct): boolean {
   if (!p.isAvailable) return false;
+  if (p.variantsEnabled && p.variants?.length) return p.variants.some(v => v.isAvailable && v.stockQuantity > 0);
   return p.sizesEnabled ? p.sizes.some(s => s.isAvailable && s.stockQuantity > 0) : p.stockQuantity > 0;
 }
 
 export function discountPercent(p: DigiProduct): number {
   return p.compareAtPrice && p.compareAtPrice > p.price ? Math.round(((p.compareAtPrice - p.price) / p.compareAtPrice) * 100) : 0;
+}
+
+/** Variant products whose variants differ in price are listed as "From …". */
+export function variesInPrice(p: DigiProduct): boolean {
+  return !!p.variantsEnabled && new Set((p.variants ?? []).map(v => v.price)).size > 1;
 }
 
 export function slugify(value: string): string {

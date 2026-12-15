@@ -1,15 +1,19 @@
 import { Component, DestroyRef, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { DigiProduct, PlacedOrder } from '../../models';
-import { CartService } from '../../services/cart.service';
+import { PaymentMethod, PlacedOrder } from '../../models';
+import { CartEntry, CartService, lineKey } from '../../services/cart.service';
 import { StoreService, sized, titleCase } from '../../services/store.service';
 import { WhatsappService } from '../../services/whatsapp.service';
+import { estimateTax } from '../../utils/tax';
 
 type Step = 'cart' | 'checkout' | 'done';
 type Field = 'name' | 'phone' | 'whatsapp' | 'email' | 'address' | 'city' | 'state' | 'postalCode' | 'country' | 'note';
 const DETAILS_KEY = 'radhe-thugil-shopper-details';
+/** Details typed at checkout, kept for this visit when the shopper goes back to shopping. */
+const DRAFT_KEY = 'radhe-thugil-checkout-draft';
+const DETAIL_FIELDS = ['name', 'phone', 'whatsapp', 'email', 'address', 'city', 'state', 'postalCode', 'country', 'note'] as const;
 
 /**
  * Cart and checkout following DigiSmartShoppe's storefront:
@@ -36,7 +40,9 @@ export class CartComponent implements OnInit {
   readonly checkoutError = signal('');
   readonly availabilityMessage = signal('');
   readonly placedOrder = signal<PlacedOrder | null>(null);
-  readonly receiptUrl = signal('');
+  /** This site's printable receipt for the placed order, e.g. /receipt/abc. */
+  readonly receiptPath = signal('');
+  readonly lineKey = lineKey;
   private idempotencyKey = '';
   private lastDefaultCountry = '';
 
@@ -50,23 +56,66 @@ export class CartComponent implements OnInit {
     state: ['', [Validators.maxLength(100)]],
     postalCode: ['', [Validators.maxLength(20)]],
     country: ['', [Validators.maxLength(60)]],
-    paymentMethod: ['COD' as 'COD' | 'MANUAL', [Validators.required]],
+    paymentMethod: ['COD' as PaymentMethod, [Validators.required]],
+    shippingSpeed: ['standard' as 'standard' | 'express'],
     note: ['', [Validators.maxLength(500)]],
     remember: [true],
     // Hidden from people; bots that fill every field are refused by DigiSmartShoppe.
     website: [''],
   });
 
-  readonly entries = computed(() =>
-    this.cart.lines().flatMap(line => {
-      const product = this.store.product(line.productId);
-      return product ? [{ line, product }] : [];
-    }),
-  );
+  private readonly formValue = toSignal(this.form.valueChanges, { initialValue: this.form.getRawValue() });
+
+  readonly entries = this.cart.entries;
   readonly itemCount = computed(() => this.entries().reduce((s, e) => s + e.line.quantity, 0));
-  readonly subtotal = computed(() => this.entries().reduce((s, e) => s + e.product.price * e.line.quantity, 0));
-  readonly delivery = computed(() => this.store.shippingFee(this.subtotal()));
-  readonly total = computed(() => this.subtotal() + this.delivery());
+  readonly subtotal = this.cart.subtotal;
+  /** Delivery charge with DigiSmartShoppe's rules (flat, weight tiers, or rate per kg by state). */
+  readonly quote = computed(() => {
+    const f = this.formValue();
+    return this.store.delivery({
+      lines: this.entries().map(e => ({ weightKg: e.weightKg, dimensionsCm: e.dimensionsCm, quantity: e.line.quantity })),
+      subtotal: this.subtotal(),
+      state: f.state ?? '',
+      postalCode: f.postalCode ?? '',
+      speed: f.shippingSpeed,
+      paymentMethod: f.paymentMethod,
+      atCheckout: this.step() !== 'cart',
+    });
+  });
+  readonly delivery = computed(() => this.quote().fee);
+
+  /** Settings > Tax in DigiSmartShoppe (GST or VAT), off for exports. */
+  readonly taxSettings = computed(() => this.store.store()?.settings.tax ?? null);
+  readonly taxIncluded = computed(() => !!this.taxSettings()?.pricesIncludeTax);
+  /** GST or VAT on the cart; GST is split into CGST + SGST or IGST once the state is chosen. */
+  readonly taxEstimate = computed(() =>
+    estimateTax(
+      this.taxSettings(),
+      this.entries().map(e => ({ amount: e.price * e.line.quantity, rate: e.product.taxRate ?? 0 })),
+      this.delivery(),
+      this.formValue().state ?? '',
+    ),
+  );
+  /** GST needs the delivery state (CGST + SGST in the store's state, IGST elsewhere). */
+  readonly gstStates = computed(() => {
+    const tax = this.taxSettings();
+    return tax?.enabled && tax.regime === 'gst' ? tax.stateRegions ?? null : null;
+  });
+  readonly taxStateError = computed(() =>
+    this.gstStates() && this.taxEstimate() && !this.taxEstimate()!.supplyType ? 'Please select your state so GST can be calculated.' : '',
+  );
+  readonly total = computed(() => {
+    const added = this.taxEstimate()?.addedTax ?? 0;
+    return added ? Math.round((this.subtotal() + this.delivery() + added) * 100) / 100 : this.subtotal() + this.delivery();
+  });
+  readonly shippingStates = computed(() => this.store.shippingStates() ?? this.gstStates());
+  readonly stateRequired = computed(() => this.quote().perKg || !!this.gstStates());
+  readonly stateError = computed(() => this.quote().stateError || this.taxStateError());
+  /** Payment options; products marked "no cash on delivery" remove that option (as in DigiSmartShoppe). */
+  readonly paymentOptions = computed(() => {
+    const noCod = this.entries().some(e => !e.codAvailable);
+    return this.store.paymentOptions().filter(o => !(noCod && o.id === 'COD'));
+  });
   readonly freeLeft = computed(() => {
     const s = this.store.shipping();
     if (!s?.enabled || !s.freeShippingEnabled || s.method === 'free') return 0;
@@ -78,13 +127,14 @@ export class CartComponent implements OnInit {
     if (!st) return '';
     if (!st.isActive) return 'This store is temporarily unavailable. Please check back later.';
     if (!st.settings.orders.acceptNewOrders) return 'This store is not accepting new orders right now.';
-    if (!this.store.paymentOptions().length) return 'This store is not taking online orders right now. Please contact the store.';
+    if (!this.paymentOptions().length) return 'This store is not taking online orders right now. Please contact the store.';
     return '';
   });
-  readonly canCheckout = computed(() => !!this.store.store() && !this.orderMessage() && !this.store.loading() && !this.store.error() && this.entries().length > 0);
+  readonly canCheckout = computed(() => !!this.store.store() && !this.orderMessage() && !this.quote().blockingError && !this.store.loading() && !this.store.error() && this.entries().length > 0);
   readonly confirmationLink = computed(() => {
     const order = this.placedOrder();
-    return order && this.whatsapp.available() ? this.whatsapp.confirmationLink(order, this.receiptUrl()) : '';
+    const receipt = this.receiptPath() ? `${window.location.origin}${this.receiptPath()}` : '';
+    return order && this.whatsapp.available() ? this.whatsapp.confirmationLink(order, receipt) : '';
   });
 
   constructor() {
@@ -120,10 +170,10 @@ export class CartComponent implements OnInit {
     if (!country.value || country.value === this.lastDefaultCountry) country.setValue(defaultCountry);
     this.lastDefaultCountry = defaultCountry;
     const payment = this.form.controls.paymentMethod;
-    if (!this.store.paymentOptions().some(o => o.id === payment.value)) payment.setValue(this.store.paymentOptions()[0]?.id ?? 'COD');
+    if (!this.paymentOptions().some(o => o.id === payment.value)) payment.setValue(this.paymentOptions()[0]?.id ?? 'COD');
   }
 
-  thumb(p: DigiProduct): string { return sized(p.images?.[0]?.url, 200, 240); }
+  thumb(url: string): string { return sized(url, 200, 240); }
 
   startCheckout(updateUrl = true): void {
     if (!this.cart.lines().length) return;
@@ -132,6 +182,12 @@ export class CartComponent implements OnInit {
     if (!this.idempotencyKey) this.idempotencyKey = newKey();
     if (updateUrl) this.router.navigate([], { relativeTo: this.route, queryParams: { step: 'checkout' }, replaceUrl: true });
     scrollTop();
+  }
+
+  /** Back to the product listing, keeping the cart and anything typed at checkout. */
+  continueShopping(): void {
+    if (this.step() === 'checkout') this.saveDraft();
+    this.router.navigate(['/shop']);
   }
 
   backToCart(): void {
@@ -159,7 +215,12 @@ export class CartComponent implements OnInit {
       return;
     }
     if (!this.canCheckout()) {
-      this.checkoutError.set(this.orderMessage() || 'This order cannot be placed right now.');
+      this.checkoutError.set(this.quote().blockingError || this.orderMessage() || 'This order cannot be placed right now.');
+      return;
+    }
+    if (this.stateError()) {
+      this.form.controls.state.markAsTouched();
+      this.checkoutError.set(this.stateError());
       return;
     }
     const f = this.form.getRawValue();
@@ -169,17 +230,25 @@ export class CartComponent implements OnInit {
       idempotencyKey: this.idempotencyKey,
       customer: { name: f.name.trim(), phone: f.phone.trim(), whatsapp: f.whatsapp.trim() || f.phone.trim(), email: f.email.trim() },
       shippingAddress: { address: f.address.trim(), city: f.city.trim(), state: f.state.trim(), postalCode: f.postalCode.trim(), country: f.country.trim() },
-      items: this.entries().map(e => ({ productId: e.product._id, quantity: e.line.quantity, ...(e.line.size ? { size: e.line.size } : {}), productOptions: [] })),
+      items: this.entries().map(e => ({
+        productId: e.product._id,
+        quantity: e.line.quantity,
+        ...(e.line.size ? { size: e.line.size } : {}),
+        ...(e.line.variantId ? { variantId: e.line.variantId } : {}),
+        productOptions: e.line.productOptions ?? [],
+      })),
       paymentMethod: f.paymentMethod,
       note: f.note.trim(),
       shoppingCountry: this.store.country(),
+      ...(this.quote().perKg ? { shippingSpeed: this.quote().speed } : {}),
       website: f.website,
     }).subscribe({
       next: res => {
         this.placing.set(false);
         this.placedOrder.set(res.order);
-        this.receiptUrl.set(res.receiptUrl ?? '');
+        this.receiptPath.set(res.receiptToken ? `/receipt/${encodeURIComponent(res.receiptToken)}` : '');
         this.saveDetails();
+        this.clearDraft();
         this.cart.clear();
         this.cart.drawerOpen.set(false);
         this.idempotencyKey = '';
@@ -200,8 +269,9 @@ export class CartComponent implements OnInit {
     });
   }
 
-  cartItemDetails(e: { line: { size: string; quantity: number }; product: DigiProduct }): string {
-    return [e.line.size, `${this.store.formatPrice(e.product.price)} × ${e.line.quantity}`].filter(Boolean).join(' · ');
+  /** "0-3M · Pink · ₹150 × 2" under each item in the checkout summary. */
+  cartItemDetails(e: CartEntry): string {
+    return [e.line.size, ...e.options.map(o => o.value), `${this.store.formatPrice(e.price)} × ${e.line.quantity}`].filter(Boolean).join(' · ');
   }
 
   placedItemLabel(item: PlacedOrder['items'][number]): string {
@@ -209,7 +279,28 @@ export class CartComponent implements OnInit {
     return `${item.name}${extras.length ? ' · ' + extras.join(' · ') : ''} × ${item.quantity}`;
   }
 
+  private saveDraft(): void {
+    const f = this.form.getRawValue();
+    const draft: Record<string, string | boolean> = { paymentMethod: f.paymentMethod, shippingSpeed: f.shippingSpeed, remember: f.remember };
+    for (const key of DETAIL_FIELDS) draft[key] = f[key];
+    try { sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft)); } catch { /* storage unavailable */ }
+    if (f.remember) this.saveDetails();
+  }
+
+  private clearDraft(): void {
+    try { sessionStorage.removeItem(DRAFT_KEY); } catch { /* storage unavailable */ }
+  }
+
   private restoreDetails(): void {
+    try {
+      const draft = JSON.parse(sessionStorage.getItem(DRAFT_KEY) || 'null');
+      if (draft && typeof draft === 'object') {
+        for (const key of DETAIL_FIELDS) if (typeof draft[key] === 'string' && !this.form.controls[key].value) this.form.controls[key].setValue(draft[key].slice(0, 500));
+        if (draft.paymentMethod === 'COD' || draft.paymentMethod === 'MANUAL') this.form.controls.paymentMethod.setValue(draft.paymentMethod);
+        if (draft.shippingSpeed === 'standard' || draft.shippingSpeed === 'express') this.form.controls.shippingSpeed.setValue(draft.shippingSpeed);
+        if (typeof draft.remember === 'boolean') this.form.controls.remember.setValue(draft.remember);
+      }
+    } catch { /* the draft is a convenience only */ }
     try {
       const saved = JSON.parse(localStorage.getItem(DETAILS_KEY) || 'null');
       if (!saved || typeof saved !== 'object') return;

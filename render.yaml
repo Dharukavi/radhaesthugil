@@ -24,8 +24,6 @@ services:
         value: radhes-thugil
       - key: DIGISMARTSHOPPE_API_BASE_URL
         value: https://digismartshoppe-staging-api.onrender.com
-      - key: DIGISMARTSHOPPE_WEB_BASE_URL
-        value: https://digismartshoppe-staging-web.onrender.com
       - key: STORE_REGION
         value: IN
       - key: STORE_COUNTRY
@@ -36,4 +34,8 @@ services:
         value: INR
       # Optional: only for the separate local /api/products and /api/orders endpoints.
       - key: MONGODB_URI
+        sync: false
+      - key: GOOGLE_PLACES_API_KEY
+        sync: false
+      - key: GOOGLE_PLACE_ID
         sync: false

@@ -4,7 +4,7 @@ import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } fro
 import { filter } from 'rxjs';
 import { MiniCartComponent } from './components/mini-cart/mini-cart.component';
 import { CartService } from './services/cart.service';
-import { StoreService } from './services/store.service';
+import { StoreService, sized } from './services/store.service';
 import { WhatsappService } from './services/whatsapp.service';
 
 @Component({
@@ -21,6 +21,8 @@ export class AppComponent implements OnInit {
   readonly year = new Date().getFullYear();
   readonly menuOpen = signal(false);
   readonly searchOpen = signal(false);
+  /** Left-hand category panel (all categories, however many there are). */
+  readonly categoriesOpen = signal(false);
   readonly scrolled = signal(false);
   query = '';
 
@@ -29,6 +31,7 @@ export class AppComponent implements OnInit {
     this.router.events.pipe(filter(e => e instanceof NavigationEnd)).subscribe(() => {
       this.menuOpen.set(false);
       this.searchOpen.set(false);
+      this.categoriesOpen.set(false);
     });
   }
 
@@ -36,7 +39,14 @@ export class AppComponent implements OnInit {
   onScroll(): void { this.scrolled.set(window.scrollY > 10); }
 
   @HostListener('document:keydown.escape')
-  onEscape(): void { this.searchOpen.set(false); this.menuOpen.set(false); this.cart.drawerOpen.set(false); }
+  onEscape(): void { this.searchOpen.set(false); this.menuOpen.set(false); this.categoriesOpen.set(false); this.cart.drawerOpen.set(false); }
+
+  openCategories(): void {
+    this.menuOpen.set(false);
+    this.categoriesOpen.set(true);
+  }
+
+  thumb(url: string): string { return sized(url, 88, 88); }
 
   toggleSearch(): void {
     this.searchOpen.update(v => !v);

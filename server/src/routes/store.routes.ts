@@ -4,7 +4,8 @@ import { databaseReady } from '../config/database.js';
 import { storeConfig } from '../config/store.js';
 import { OrderModel } from '../models/order.js';
 import { ProductModel, starterProducts } from '../models/product.js';
-import { getDigiSmartShoppeStorefront, placeDigiSmartShoppeOrder } from '../services/digismartshoppe.service.js';
+import { getGoogleReviews } from '../services/google-reviews.service.js';
+import { getDigiSmartShoppeReceipt, getDigiSmartShoppeStorefront, placeDigiSmartShoppeOrder, receiptTokenPattern } from '../services/digismartshoppe.service.js';
 
 export const storeRouter = Router();
 
@@ -30,6 +31,33 @@ storeRouter.post('/storefront/orders', async (request, response) => {
   } catch (error) {
     console.warn(error instanceof Error ? error.message : error);
     response.status(502).json({ success: false, message: 'We couldn’t reach the store to place your order. Please try again.' });
+  }
+});
+
+// Live Google reviews for "Our happy customers" (off unless the Places API key and place ID are set).
+storeRouter.get('/reviews', async (_request, response) => {
+  try {
+    response.json(await getGoogleReviews());
+  } catch (error) {
+    console.warn(error instanceof Error ? error.message : error);
+    response.json({ enabled: false, rating: null, total: 0, url: '', reviews: [] });
+  }
+});
+
+// Receipt for a placed order, shown on this site at /receipt/:token.
+storeRouter.get('/receipts/:token', async (request, response) => {
+  response.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow', 'Referrer-Policy': 'no-referrer' });
+  const token = request.params.token;
+  if (!receiptTokenPattern.test(token)) {
+    response.status(404).json({ success: false, message: 'This receipt link is not valid.' });
+    return;
+  }
+  try {
+    const result = await getDigiSmartShoppeReceipt(token, request.ip);
+    response.status(result.status).json(result.body);
+  } catch (error) {
+    console.warn(error instanceof Error ? error.message : error);
+    response.status(502).json({ success: false, message: 'Unable to load this receipt.' });
   }
 });
 

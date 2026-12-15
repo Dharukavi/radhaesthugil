@@ -1,8 +1,6 @@
 import { Injectable, computed, inject } from '@angular/core';
-import { DigiProduct, PlacedOrder } from '../models';
+import { DigiProduct, OptionValue, PlacedOrder } from '../models';
 import { StoreService } from './store.service';
-
-export interface OrderEntry { product: DigiProduct; quantity: number; size: string }
 
 /** Builds WhatsApp links the same way DigiSmartShoppe's own storefront does. */
 @Injectable({ providedIn: 'root' })
@@ -26,27 +24,11 @@ export class WhatsappService {
   }
 
   /** Same message as DigiSmartShoppe's "Order via WhatsApp" button on a product page. */
-  productLink(product: DigiProduct, size = '', quantity = 1): string {
+  productLink(product: DigiProduct, choice: { size?: string; options?: OptionValue[]; price: number }, quantity = 1): string {
     const name = this.store.storeName();
-    return this.link(`Hello ${name}, I would like to order:\n${product.name}${size ? ` (Size: ${size})` : ''} × ${quantity}\nTotal: ${this.store.formatMoney(product.price * quantity)}\nStore: ${name}`);
-  }
-
-  /** Same message as DigiSmartShoppe's "Place Order on WhatsApp" button on the cart page. */
-  orderLink(entries: OrderEntry[]): string {
-    const f = (n: number) => this.store.formatMoney(n);
-    const subtotal = entries.reduce((s, e) => s + e.product.price * e.quantity, 0);
-    const delivery = this.store.shippingFee(subtotal);
-    const market = this.store.markets().find(m => m.country === this.store.country());
-    const lines = [`Hello ${this.store.storeName()}!`, 'I would like to place an order.'];
-    if (market) lines.push(`Shopping country: ${market.name} (${market.currency})`);
-    lines.push('', 'Order Details', '--------------------');
-    entries.forEach((e, i) => {
-      lines.push(`${i + 1}. ${e.product.name}`);
-      if (e.size) lines.push(`   Size: ${e.size}`);
-      lines.push(`   Quantity: ${e.quantity}`, `   Price: ${f(e.product.price)}`, `   Subtotal: ${f(e.product.price * e.quantity)}`, '');
-    });
-    lines.push('--------------------', `Delivery: ${f(delivery)}`, `Total: ${f(subtotal + delivery)}`, `Store: ${this.store.storeName()}`, '', 'Please confirm availability and delivery details.');
-    return this.link(lines.join('\n'));
+    const size = choice.size ? ` (Size: ${choice.size})` : '';
+    const options = (choice.options ?? []).map(o => `${o.name}: ${o.value}`).join('\n');
+    return this.link(`Hello ${name}, I would like to order:\n${product.name}${size}${options ? `\n${options}` : ''} × ${quantity}\nTotal: ${this.store.formatMoney(choice.price * quantity)}\nStore: ${name}`);
   }
 
   /** WhatsApp message sent from the order confirmation, same receipt text as DigiSmartShoppe. */
@@ -62,7 +44,13 @@ export class WhatsappService {
       const extras = [item.size ? `Size ${item.size}` : '', ...(item.productOptions ?? []).map(o => `${o.name}: ${o.value}`)].filter(Boolean).join(', ');
       lines.push(`${i + 1}. ${item.name}${extras ? ` (${extras})` : ''}`, `   ${item.quantity} × ${f(item.price)} = ${f(item.subtotal)}`);
     });
-    lines.push('', `Subtotal: ${f(order.subtotal)}`, `Delivery: ${order.shippingFee ? f(order.shippingFee) : 'Free'}`, `*Total: ${f(order.total)}*`);
+    lines.push('', `Subtotal: ${f(order.subtotal)}`, `Delivery: ${order.shippingFee ? f(order.shippingFee) : 'Free'}`);
+    if (order.tax?.totalTax) {
+      const included = order.tax.pricesIncludeTax ? ' (included)' : '';
+      for (const c of order.tax.components) lines.push(`${c.code}${included}: ${f(c.amount)}`);
+    }
+    lines.push(`*Total: ${f(order.total)}*`);
+    if (order.tax?.registrationNumber) lines.push(`${order.tax.registrationLabel || 'Tax number'}: ${order.tax.registrationNumber}`);
     lines.push(`Payment: ${order.paymentMethod === 'COD' ? 'Cash on delivery' : order.paymentMethod === 'MANUAL' ? 'Bank transfer / other' : order.paymentMethod}`);
     if (receiptUrl) lines.push('', `View or print your receipt: ${receiptUrl}`);
     lines.push('', 'Please confirm my order. Thank you!');

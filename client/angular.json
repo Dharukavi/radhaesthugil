@@ -24,7 +24,10 @@
             "styles": [
               "src/theme.css"
             ],
-            "outputPath": "dist/radhe-thugil"
+            "outputPath": "dist/radhe-thugil",
+            "allowedCommonJsDependencies": [
+              "qrcode"
+            ]
           },
           "configurations": {
             "production": {

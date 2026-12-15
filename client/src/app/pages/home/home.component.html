@@ -109,19 +109,32 @@
   </div>
 </section>
 
-@if (reviews.length) {
+@if (reviews().length || googleProfileUrl) {
   <section class="section reviews">
     <div class="wrap">
       <h2 class="section-title light">Our happy customers</h2>
-      <div class="review-grid">
-        @for (r of reviews; track $index) {
-          <figure class="review">
-            <div class="stars" aria-label="5 out of 5">★★★★★</div>
-            <blockquote>“{{ r.text }}”</blockquote>
-            <figcaption><strong>{{ r.name }}</strong><span>{{ r.place }}</span></figcaption>
-          </figure>
-        }
-      </div>
+      @if (google()?.enabled && google()!.rating) {
+        <p class="reviews-score"><span class="stars" aria-hidden="true">{{ stars(google()!.rating!) }}</span> {{ google()!.rating }} out of 5 from {{ google()!.total }} Google reviews</p>
+      }
+      @if (reviews().length) {
+        <div class="review-grid">
+          @for (r of reviews(); track $index) {
+            <figure class="review">
+              <div class="stars" [attr.aria-label]="r.rating + ' out of 5'">{{ stars(r.rating) }}</div>
+              <blockquote>“{{ r.text }}”</blockquote>
+              <figcaption><strong>{{ r.name }}</strong><span>{{ r.place }}</span></figcaption>
+            </figure>
+          }
+        </div>
+      } @else {
+        <p class="reviews-empty">See what parents say about Radhe’s Thugil on Google, or share your own experience.</p>
+      }
+      @if (googleProfileUrl) {
+        <div class="reviews-actions">
+          <a class="btn btn-light" [href]="reviewsUrl()" target="_blank" rel="noopener">Read our Google reviews</a>
+          <a class="btn btn-outline-light" [href]="googleProfileUrl" target="_blank" rel="noopener">Write a review</a>
+        </div>
+      }
     </div>
   </section>
 }

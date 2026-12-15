@@ -1,7 +1,7 @@
 import { Component, computed, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { DigiProduct } from '../../models';
-import { StoreService, discountPercent, inStock, sized } from '../../services/store.service';
+import { StoreService, discountPercent, inStock, sized, variesInPrice } from '../../services/store.service';
 
 @Component({
   selector: 'rt-product-card',
@@ -20,7 +20,7 @@ import { StoreService, discountPercent, inStock, sized } from '../../services/st
         @if (p.category?.name) { <span class="pc-cat">{{ p.category?.name }}</span> }
         <h3><a [routerLink]="['/product', p._id]">{{ p.name }}</a></h3>
         <div class="price">
-          <strong>{{ store.formatPrice(p.price) }}</strong>
+          <strong>{{ from() ? 'From ' : '' }}{{ store.formatPrice(p.price) }}</strong>
           @if (discount()) { <del>{{ store.formatPrice(p.compareAtPrice!) }}</del> }
           @if (p.priceUnit) { <small>{{ p.priceUnit }}</small> }
         </div>
@@ -36,4 +36,5 @@ export class ProductCardComponent {
   readonly hoverImage = computed(() => (this.product().images?.[1]?.url ? sized(this.product().images[1].url, 600, 720) : ''));
   readonly discount = computed(() => discountPercent(this.product()));
   readonly available = computed(() => inStock(this.product()));
+  readonly from = computed(() => variesInPrice(this.product()));
 }

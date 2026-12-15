@@ -24,24 +24,53 @@
         </div>
 
         <div class="pdp-info">
-          @if (p.category) { <p class="eyebrow">{{ p.category.name }}</p> }
+          @if (p.brand) { <p class="eyebrow">{{ p.brand }}</p> } @else if (p.category) { <p class="eyebrow">{{ p.category.name }}</p> }
           <h1>{{ p.name }}</h1>
           <div class="price big">
-            <strong>{{ store.formatPrice(p.price) }}</strong>
-            @if (discount()) { <del>{{ store.formatPrice(p.compareAtPrice!) }}</del><span class="save">Save {{ discount() }}%</span> }
+            <strong>{{ fromPrice() ? 'From ' : '' }}{{ store.formatPrice(price()) }}</strong>
+            @if (discount() && !fromPrice()) { <del>{{ store.formatPrice(compareAt()!) }}</del><span class="save">Save {{ discount() }}%</span> }
             @if (p.priceUnit) { <small>{{ p.priceUnit }}</small> }
           </div>
-          <p class="stock" [class.out]="!available()">
-            @if (!available()) { Currently sold out }
-            @else if (stock() > 0 && stock() <= 5) { Only {{ stock() }} left }
+          <p class="stock" [class.out]="!available() || (!!variant() && stock() < 1)">
+            @if (!available() || (variant() && stock() < 1)) { Currently sold out }
+            @else if ((variant() || !hasVariants()) && stock() > 0 && stock() <= 5) { Only {{ stock() }} left }
             @else { In stock }
           </p>
 
-          @if (p.sizesEnabled) {
+          @if (p.highlights?.length) {
+            <ul class="pdp-highlights">
+              @for (line of p.highlights; track $index) { <li>{{ line }}</li> }
+            </ul>
+          }
+
+          @for (option of variantOptions(); track option.name) {
+            <fieldset class="sizes">
+              <legend>{{ option.name }} @if (picked()[option.name]) { <span>: {{ picked()[option.name] }}</span> }</legend>
+              @for (value of option.values; track value) {
+                <button type="button" [class.active]="picked()[option.name] === value" [class.unavailable]="!isValueAvailable(option.name, value)"
+                  [class.swatch]="!!swatchFor(option.name, value)" [attr.aria-pressed]="picked()[option.name] === value"
+                  [attr.aria-label]="value + (isValueAvailable(option.name, value) ? '' : ', out of stock')" (click)="pickVariant(option.name, value)">
+                  @if (swatchFor(option.name, value); as swatch) { <img [src]="swatch" alt="" loading="lazy" /> }
+                  {{ value }}
+                </button>
+              }
+            </fieldset>
+          }
+
+          @if (p.sizesEnabled && !hasVariants()) {
             <fieldset class="sizes">
               <legend>Size @if (size()) { <span>: {{ size() }}</span> }</legend>
               @for (s of p.sizes; track s.name) {
                 <button type="button" [class.active]="size() === s.name" [disabled]="!s.isAvailable || s.stockQuantity < 1" (click)="pickSize(s.name)" [attr.aria-pressed]="size() === s.name">{{ s.name }}</button>
+              }
+            </fieldset>
+          }
+
+          @for (option of p.productOptions ?? []; track option.name) {
+            <fieldset class="sizes">
+              <legend>{{ option.name }} @if (extras()[option.name]) { <span>: {{ extras()[option.name] }}</span> }</legend>
+              @for (value of option.values; track value) {
+                <button type="button" [class.active]="extras()[option.name] === value" [attr.aria-pressed]="extras()[option.name] === value" (click)="pickExtra(option.name, value)">{{ value }}</button>
               }
             </fieldset>
           }
@@ -52,22 +81,23 @@
               <span>{{ quantity() }}</span>
               <button type="button" (click)="changeQty(1)" [disabled]="quantity() >= stock()" aria-label="Increase quantity">+</button>
             </div>
-            <button class="btn btn-dark grow" type="button" [disabled]="!canAdd()" (click)="add()">
-              {{ !available() ? 'Sold out' : needsSize() ? 'Choose a size' : 'Add to Cart' }}
-            </button>
+            <button class="btn btn-dark grow" type="button" [disabled]="!canBuy() || buttonLabel() === 'Sold out'" (click)="add()">{{ buttonLabel() }}</button>
           </div>
-          @if (canAdd()) {
+          @if (canBuy() && buttonLabel() !== 'Sold out') {
             <button class="btn btn-outline btn-block" type="button" (click)="buyNow()">Buy it now</button>
           }
+          @if (showHint() && missingChoice()) { <p class="notice small" role="alert">{{ missingChoice() }}</p> }
           @if (cartMessage()) { <p class="notice small" role="alert">{{ cartMessage() }}</p> }
           @if (whatsapp.available() && store.canOrder() && available()) {
-            <a class="btn btn-wa btn-block" [href]="waLink()" target="_blank" rel="noopener" [class.disabled]="needsSize()" [attr.aria-disabled]="needsSize()" (click)="needsSize() && $event.preventDefault()">Order via WhatsApp</a>
+            <a class="btn btn-wa btn-block" [href]="waLink()" target="_blank" rel="noopener" (click)="orderOnWhatsApp($event)">Order via WhatsApp</a>
           }
           @if (!store.canOrder() && store.data()) { <p class="notice small">The store isn’t taking new orders right now.</p> }
 
           <ul class="pdp-perks">
-            @if (store.highlights()[0]) { <li>🚚 {{ store.highlights()[0] }}</li> }
-            <li>💬 Sizes and delivery confirmed with you on WhatsApp</li>
+            @if (deliveryInfo()) { <li>🚚 {{ deliveryInfo() }}</li> }
+            @if (dispatchInfo()) { <li>📦 {{ dispatchInfo() }}</li> }
+            @if (returnInfo()) { <li>↩️ {{ returnInfo() }}</li> }
+            <li>💬 Every order confirmed with you on WhatsApp</li>
             <li>🌿 Soft, breathable fabric for delicate skin</li>
           </ul>
 
@@ -77,6 +107,14 @@
               <p>@for (line of para; track $index) { {{ line }}@if (!$last) {<br />} }</p>
             }
           </details>
+          @if (detailRows().length) {
+            <details class="pdp-desc">
+              <summary>Product details</summary>
+              <dl class="pdp-specs">
+                @for (row of detailRows(); track row.label) { <dt>{{ row.label }}</dt><dd>{{ row.value }}</dd> }
+              </dl>
+            </details>
+          }
           <details class="pdp-desc">
             <summary>Care & delivery</summary>
             <p>Wash in cold water with a mild detergent and dry in the shade. See our <a routerLink="/policies">shipping and returns</a> for details.</p>

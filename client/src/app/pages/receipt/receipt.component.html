@@ -1,0 +1,108 @@
+<section class="section receipt-page">
+  <div class="wrap">
+    @if (loading()) {
+      <p class="notice small" role="status">Loading your receipt…</p>
+    } @else if (error()) {
+      <div class="notice center">
+        <h1>Receipt not available</h1>
+        <p>{{ error() }}</p>
+        <a class="btn btn-dark" routerLink="/shop">Continue shopping</a>
+      </div>
+    } @else if (order(); as o) {
+      <div class="receipt-actions">
+        <button class="btn btn-dark" type="button" (click)="print()">Print / save as PDF</button>
+        <a class="btn btn-outline" routerLink="/shop">Continue shopping</a>
+      </div>
+
+      <article class="invoice" [attr.aria-label]="orderTax() ? 'Tax invoice' : 'Receipt'">
+        @if (orderTax()) { <h1 class="inv-title">TAX INVOICE</h1> }
+        <div class="inv-head">
+          <div class="inv-from">
+            <img class="inv-logo" [src]="logo" alt="Radhe’s Thugil" width="72" height="72" />
+            <div>
+              <h2>BILL FROM:</h2>
+              <p><strong>{{ invoice.billFrom.name }}</strong></p>
+              @for (line of invoice.billFrom.lines; track $index) { <p>{{ line }}</p> }
+              <p class="gap">{{ registrationLabel() }} : {{ registrationNumber() }}</p>
+              <p>EMAIL : <a [href]="'mailto:' + email()">{{ email() }}</a></p>
+              <p>MOBILE NO : {{ mobile() }}</p>
+            </div>
+          </div>
+          <div class="inv-to">
+            <h2>BILL TO:</h2>
+            <p><strong>{{ o.customer.name.toUpperCase() }}</strong></p>
+            @for (line of billToLines(); track $index) { <p>{{ line }}</p> }
+            <p class="gap">EMAIL : <span class="keep-case">{{ o.customer.email }}</span></p>
+            <p>MOBILE NO : {{ o.customer.phone }}</p>
+          </div>
+          <dl class="inv-meta">
+            <div><dt>ORDER NO :</dt><dd>{{ o.orderNumber }}</dd></div>
+            <div><dt>ORDER DATE :</dt><dd>{{ date() }}</dd></div>
+            <div><dt>INVOICE NO :</dt><dd>{{ invoiceNumber() }}</dd></div>
+            <div><dt>INVOICE DATE :</dt><dd>{{ date() }}</dd></div>
+            <div><dt>ORDER STATUS :</dt><dd>{{ status() }}</dd></div>
+            <div><dt>PAYMENT:</dt><dd>{{ payment() }}</dd></div>
+            @if (orderTax()?.placeOfSupply) { <div><dt>PLACE OF SUPPLY :</dt><dd>{{ orderTax()!.placeOfSupply }}</dd></div> }
+          </dl>
+        </div>
+
+        <table class="inv-table">
+          <thead>
+            <tr><th scope="col">S.NO</th><th scope="col">ITEM</th><th scope="col">HSN</th><th scope="col">RATE</th><th scope="col">QTY</th><th scope="col">AMOUNT</th></tr>
+          </thead>
+          <tbody>
+            @for (row of rows(); track row.no) {
+              <tr>
+                <td class="c">{{ row.no }}</td>
+                <td>{{ row.item }}</td>
+                <td class="c">{{ row.hsn }}</td>
+                <td class="r">{{ money(row.rate) }}</td>
+                <td class="c">{{ row.quantity }}</td>
+                <td class="r">{{ money(row.amount) }}</td>
+              </tr>
+            }
+            @for (blank of blankRows(); track $index) {
+              <tr class="blank"><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+            }
+          </tbody>
+          <tfoot>
+            <tr>
+              <td colspan="4" class="inv-note">
+                @if (orderTax(); as tax) {
+                  <small>{{ tax.pricesIncludeTax ? 'Prices include ' + tax.label + '. ' : '' }}Rate and amount are MRP before {{ tax.label }}; discount is the saving on MRP.{{ tax.shipping.amount ? ' Shipping is taxed at the order’s highest rate.' : '' }}</small>
+                } @else if (invoice.pricesIncludeGst) { <small>Prices include GST. Rate and amount are MRP before GST; discount is the saving on MRP.</small> }
+              </td>
+              <td colspan="2" class="inv-totals">
+                <dl>
+                  <div><dt>SUB TOTAL</dt><dd>{{ money(subTotal()) }}</dd></div>
+                  <div><dt>DISCOUNT</dt><dd>{{ discount() ? '− ' : '' }}{{ money(discount()) }}</dd></div>
+                  @for (row of taxRows(); track row.label) { <div><dt>{{ row.label }}</dt><dd>{{ money(row.amount) }}</dd></div> }
+                  <div><dt>SHIPPING FEE</dt><dd>{{ money(shippingShown()) }}</dd></div>
+                  <div class="grand"><dt>TOTAL</dt><dd>{{ money(total()) }}</dd></div>
+                </dl>
+              </td>
+            </tr>
+          </tfoot>
+        </table>
+
+        <footer class="inv-thanks">
+          <p>THANKS FOR SHOPPING WITH RADHE’S THUGIL.</p>
+          <p>YOUR REVIEW IS OUR SERVICE REWARD.</p>
+          <p>KINDLY ADD REVIEW IN - (GOOGLE REVIEW, CUSTOMER REVIEW)</p>
+          @if (googleQr() || customerQr()) {
+            <div class="inv-qrs">
+              @if (googleQr()) { <figure><img [src]="googleQr()" alt="QR code for a Google review" width="120" height="120" /><figcaption>GOOGLE REVIEW</figcaption></figure> }
+              @if (customerQr()) { <figure><img [src]="customerQr()" alt="QR code to send your review on WhatsApp" width="120" height="120" /><figcaption>CUSTOMER REVIEW</figcaption></figure> }
+            </div>
+          }
+          <p>CONTACT : FOLLOW US ON INSTAGRAM &#64;{{ invoice.instagramHandle }}</p>
+          <p>WHATSAPP : {{ whatsappNumber() }}</p>
+        </footer>
+      </article>
+
+      <div class="receipt-actions bottom">
+        <a class="btn btn-dark" routerLink="/shop">Continue shopping</a>
+      </div>
+    }
+  </div>
+</section>

@@ -18,15 +18,16 @@ export const promises = [
   { icon: '✉', title: 'Easy WhatsApp orders', text: 'Chat with us to confirm sizes and delivery' },
 ];
 
+/** Google Business Profile: "Our happy customers" links here to read and write reviews. */
+export const googleProfileUrl = 'https://share.google/sapvklfVZ4jt5OSkw';
+
 /**
- * SAMPLE reviews so the layout can be previewed. Replace with real customer reviews
- * (with their permission) before the site goes live, or empty the list to hide the section.
+ * Reviews to show in "Our happy customers" when live Google reviews aren't set up
+ * (GOOGLE_PLACES_API_KEY and GOOGLE_PLACE_ID on the server). Copy real reviews from
+ * your Google profile, for example:
+ *   { name: 'Priya', place: 'Google review', text: 'So soft on my baby’s skin…' },
  */
-export const reviews: { name: string; place: string; text: string }[] = [
-  { name: 'Sample review', place: 'Replace with a customer name', text: 'Replace this with a real customer review: what they bought and what they loved about it.' },
-  { name: 'Sample review', place: 'Replace with a customer name', text: 'A second real review goes here. Short, specific quotes about softness and fit work best.' },
-  { name: 'Sample review', place: 'Replace with a customer name', text: 'A third real review goes here. You can copy these from Instagram or WhatsApp messages.' },
-];
+export const reviews: { name: string; place: string; text: string; rating?: number }[] = [];
 
 /** Placeholder policy wording: please review and replace with the store's own terms. */
 export const policies = [
@@ -41,3 +42,35 @@ export const whyMuslin = [
   { title: 'Absorbent', text: 'Perfect for everyday wear, feeds and naps.' },
   { title: 'Durable', text: 'Gets softer with every wash and lasts for years.' },
 ];
+
+/**
+ * Receipt (invoice) details that DigiSmartShoppe doesn't store, laid out in the
+ * store's own receipt format. Order, customer, items and totals come from DigiSmartShoppe.
+ */
+export const invoice = {
+  billFrom: {
+    name: 'RADHE’S THUGIL',
+    lines: ['46, AROKIASWAMY NAGAR,', 'SRINAGAR COLONY,', 'KUMBAKONAM - 612001'],
+    gstin: '33DCFPG0284L1ZN',
+    /** Used when DigiSmartShoppe has no business email or phone. */
+    email: 'mokitharadhesj@gmail.com',
+    mobile: '9566232338',
+  },
+  /** HSN code, GST rate and MRP come from each product in DigiSmartShoppe (Product details).
+   *  Total GST % when a product has no GST rate there (split equally into CGST and SGST). */
+  defaultGstRate: 5,
+  /** HSN code when a product has none in DigiSmartShoppe (Product details → HSN code). */
+  defaultHsn: '',
+  /** Selling prices include GST; the receipt shows the taxable value and the tax inside it. */
+  pricesIncludeGst: true,
+  /** Invoice number printed for an order. */
+  invoiceNumber: (orderNumber: string) => orderNumber.replace(/^ORD-/i, 'INV-'),
+  /**
+   * Review QR codes. Replace googleReviewUrl with the store's own Google review link
+   * (Google Business Profile → Ask for reviews). Leave customerReviewUrl empty to
+   * collect the review in a WhatsApp chat with the store.
+   */
+  googleReviewUrl: 'https://share.google/sapvklfVZ4jt5OSkw',
+  customerReviewUrl: '',
+  instagramHandle: 'radhes_thugil',
+};

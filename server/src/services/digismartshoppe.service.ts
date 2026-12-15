@@ -32,8 +32,6 @@ export async function getDigiSmartShoppeStorefront(country?: string): Promise<Di
   return storefront;
 }
 
-const webBaseUrl = (process.env.DIGISMARTSHOPPE_WEB_BASE_URL ?? 'https://digismartshoppe-staging-web.onrender.com').replace(/\/+$/, '');
-
 export interface DigiOrderResult { status: number; body: Record<string, unknown> }
 
 /**
@@ -48,10 +46,20 @@ export async function placeDigiSmartShoppeOrder(order: unknown, shopperIp?: stri
   const response = await fetch(endpoint, { method: 'POST', headers, body: JSON.stringify(order), signal: AbortSignal.timeout(30000) });
   let body: Record<string, unknown> = {};
   try { body = await response.json() as Record<string, unknown>; } catch { /* non-JSON error page */ }
-  if (response.ok && typeof body['receiptToken'] === 'string' && body['receiptToken']) {
-    body['receiptUrl'] = `${webBaseUrl}/receipt/${encodeURIComponent(body['receiptToken'] as string)}`;
-  }
   // The storefront is cached for 30 seconds; drop it so stock refreshes after an order.
   if (response.ok) cachedStorefronts.clear();
+  return { status: response.status, body };
+}
+
+/** Receipt link tokens issued by DigiSmartShoppe: order id, a dot, then a 32-character signature. */
+export const receiptTokenPattern = /^[a-f\d]{24}\.[A-Za-z0-9_-]{32}$/i;
+
+/** Loads a placed order's receipt through DigiSmartShoppe's private receipt link (GET /api/receipts/:token). */
+export async function getDigiSmartShoppeReceipt(token: string, shopperIp?: string): Promise<DigiOrderResult> {
+  const headers: Record<string, string> = { accept: 'application/json' };
+  if (shopperIp) headers['x-forwarded-for'] = shopperIp;
+  const response = await fetch(`${apiBaseUrl}/api/receipts/${encodeURIComponent(token)}`, { headers, signal: AbortSignal.timeout(20000) });
+  let body: Record<string, unknown> = {};
+  try { body = await response.json() as Record<string, unknown>; } catch { /* non-JSON error page */ }
   return { status: response.status, body };
 }

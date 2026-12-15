@@ -1,7 +1,6 @@
 import { Component, computed, effect, inject } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { DigiProduct } from '../../models';
-import { CartService } from '../../services/cart.service';
+import { CartService, lineKey } from '../../services/cart.service';
 import { StoreService, sized } from '../../services/store.service';
 
 /** Slide-out mini cart shown after Add to Cart, following DigiSmartShoppe's storefront. */
@@ -17,7 +16,7 @@ import { StoreService, sized } from '../../services/store.service';
         <button class="icon-btn" type="button" (click)="close()" aria-label="Close cart">✕</button>
       </header>
 
-      @if (!entries().length) {
+      @if (!cart.entries().length) {
         <div class="drawer-body">
           <div class="bag-empty">
             <span>♡</span>
@@ -35,20 +34,21 @@ import { StoreService, sized } from '../../services/store.service';
         }
 
         <div class="drawer-body">
-          @for (e of entries(); track e.line.productId + e.line.size) {
+          @for (e of cart.entries(); track lineKey(e.line)) {
             <article class="bag-line">
-              <a [routerLink]="['/product', e.product._id]" (click)="close()"><img [src]="thumb(e.product)" [alt]="e.product.name" width="80" height="96" /></a>
+              <a [routerLink]="['/product', e.product._id]" (click)="close()"><img [src]="thumb(e.image)" [alt]="e.product.name" width="80" height="96" /></a>
               <div>
                 <h3>{{ e.product.name }}</h3>
                 @if (e.line.size) { <p>Size: {{ e.line.size }}</p> }
+                @for (o of e.options; track o.name) { <p>{{ o.name }}: {{ o.value }}</p> }
                 <div class="qty">
-                  <button type="button" (click)="cart.change(e.line, -1, e.product)" [disabled]="e.line.quantity <= 1" [attr.aria-label]="'Decrease quantity of ' + e.product.name">−</button>
+                  <button type="button" (click)="cart.change(e, -1)" [disabled]="e.line.quantity <= 1" [attr.aria-label]="'Decrease quantity of ' + e.product.name">−</button>
                   <span>{{ e.line.quantity }}</span>
-                  <button type="button" (click)="cart.change(e.line, 1, e.product)" [disabled]="e.line.quantity >= cart.stockFor(e.product, e.line.size)" [attr.aria-label]="'Increase quantity of ' + e.product.name">+</button>
+                  <button type="button" (click)="cart.change(e, 1)" [disabled]="e.line.quantity >= e.maxQuantity" [attr.aria-label]="'Increase quantity of ' + e.product.name">+</button>
                 </div>
               </div>
               <div class="bag-line-end">
-                <strong>{{ store.formatPrice(e.product.price * e.line.quantity) }}</strong>
+                <strong>{{ store.formatPrice(e.price * e.line.quantity) }}</strong>
                 <button class="link-btn" type="button" (click)="cart.remove(e.line)" [attr.aria-label]="'Remove ' + e.product.name">Remove</button>
               </div>
             </article>
@@ -70,13 +70,8 @@ export class MiniCartComponent {
   readonly store = inject(StoreService);
   private readonly router = inject(Router);
 
-  readonly entries = computed(() =>
-    this.cart.lines().flatMap(line => {
-      const product = this.store.product(line.productId);
-      return product ? [{ line, product }] : [];
-    }),
-  );
-  readonly subtotal = computed(() => this.entries().reduce((s, e) => s + e.product.price * e.line.quantity, 0));
+  readonly lineKey = lineKey;
+  readonly subtotal = this.cart.subtotal;
   readonly freeEnabled = computed(() => !!this.store.shipping()?.enabled && !!this.store.shipping()?.freeShippingEnabled && this.store.shipping()?.method !== 'free');
   readonly freeLeft = computed(() => (this.freeEnabled() ? Math.max(0, this.store.shipping()!.freeShippingThreshold - this.subtotal()) : 0));
   readonly freeProgress = computed(() => {
@@ -88,7 +83,7 @@ export class MiniCartComponent {
     effect(() => document.body.classList.toggle('no-scroll', this.cart.drawerOpen()));
   }
 
-  thumb(p: DigiProduct): string { return sized(p.images?.[0]?.url, 160, 192); }
+  thumb(url: string): string { return sized(url, 160, 192); }
   close(): void { this.cart.drawerOpen.set(false); }
   checkout(): void {
     this.close();

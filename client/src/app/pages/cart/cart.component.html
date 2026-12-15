@@ -39,12 +39,17 @@
           </ul>
           <div class="sum"><span>Subtotal</span><span>{{ store.formatPrice(order.subtotal) }}</span></div>
           <div class="sum"><span>Delivery</span><span>{{ order.shippingFee ? store.formatPrice(order.shippingFee) : 'Free' }}</span></div>
+          @if (order.tax?.totalTax) {
+            @for (c of order.tax!.components; track c.code) {
+              <div class="sum"><span>{{ c.code }}{{ order.tax!.pricesIncludeTax ? ' (included)' : '' }}</span><span>{{ store.formatPrice(c.amount) }}</span></div>
+            }
+          }
           <div class="sum total"><span>Total</span><span>{{ store.formatPrice(order.total) }}</span></div>
           <p class="fine">Payment: {{ order.paymentMethod === 'COD' ? 'Cash on delivery' : 'Bank transfer / other — the store will send payment details' }}</p>
         </div>
 
         <div class="contact-actions">
-          @if (receiptUrl()) { <a class="btn btn-outline" [href]="receiptUrl()" target="_blank" rel="noopener">Print receipt</a> }
+          @if (receiptPath()) { <a class="btn btn-outline" [routerLink]="receiptPath()">View &amp; print receipt</a> }
           <a class="btn btn-dark" routerLink="/shop">Continue shopping</a>
         </div>
       </div>
@@ -72,23 +77,24 @@
               <!-- CART ITEMS -->
               <div class="cart-table">
                 <div class="cart-row cart-head" aria-hidden="true"><span>Product</span><span>Quantity</span><span>Total</span></div>
-                @for (e of entries(); track e.line.productId + e.line.size) {
+                @for (e of entries(); track lineKey(e.line)) {
                   <article class="cart-row">
                     <div class="cart-product">
-                      <a [routerLink]="['/product', e.product._id]"><img [src]="thumb(e.product)" [alt]="e.product.name" width="96" height="116" /></a>
+                      <a [routerLink]="['/product', e.product._id]"><img [src]="thumb(e.image)" [alt]="e.product.name" width="96" height="116" /></a>
                       <div>
                         <h3><a [routerLink]="['/product', e.product._id]">{{ e.product.name }}</a></h3>
                         @if (e.line.size) { <p>Size: {{ e.line.size }}</p> }
-                        <p>{{ store.formatPrice(e.product.price) }} each</p>
+                        @for (o of e.options; track o.name) { <p>{{ o.name }}: {{ o.value }}</p> }
+                        <p>{{ store.formatPrice(e.price) }} each</p>
                       </div>
                     </div>
                     <div class="qty" role="group" [attr.aria-label]="'Quantity of ' + e.product.name">
-                      <button type="button" (click)="cart.change(e.line, -1, e.product)" [disabled]="e.line.quantity <= 1" [attr.aria-label]="'Decrease quantity of ' + e.product.name">−</button>
+                      <button type="button" (click)="cart.change(e, -1)" [disabled]="e.line.quantity <= 1" [attr.aria-label]="'Decrease quantity of ' + e.product.name">−</button>
                       <span>{{ e.line.quantity }}</span>
-                      <button type="button" (click)="cart.change(e.line, 1, e.product)" [disabled]="e.line.quantity >= cart.stockFor(e.product, e.line.size)" [attr.aria-label]="'Increase quantity of ' + e.product.name">+</button>
+                      <button type="button" (click)="cart.change(e, 1)" [disabled]="e.line.quantity >= e.maxQuantity" [attr.aria-label]="'Increase quantity of ' + e.product.name">+</button>
                     </div>
                     <div class="cart-total">
-                      <strong>{{ store.formatPrice(e.product.price * e.line.quantity) }}</strong>
+                      <strong>{{ store.formatPrice(e.price * e.line.quantity) }}</strong>
                       <button class="link-btn" type="button" (click)="cart.remove(e.line)" [attr.aria-label]="'Remove ' + e.product.name + ' from cart'">Remove</button>
                     </div>
                   </article>
@@ -131,16 +137,42 @@
                       <input formControlName="city" autocomplete="address-level2" [attr.aria-invalid]="!!fieldError('city')" />
                       @if (fieldError('city')) { <small class="field-error">{{ fieldError('city') }}</small> }
                     </label>
-                    <label class="field"><span>State</span><input formControlName="state" autocomplete="address-level1" /></label>
+                    <label class="field"><span>State{{ stateRequired() ? ' *' : '' }}</span>
+                      @if (shippingStates(); as states) {
+                        <select formControlName="state" autocomplete="address-level1" [attr.aria-invalid]="!!stateError() && form.controls.state.touched">
+                          <option value="">Select a state</option>
+                          @for (name of states; track name) { <option [value]="name">{{ name }}</option> }
+                        </select>
+                      } @else {
+                        <input formControlName="state" autocomplete="address-level1" />
+                      }
+                      @if (stateError() && form.controls.state.touched) { <small class="field-error">{{ stateError() }}</small> }
+                    </label>
                     <label class="field"><span>PIN code</span><input formControlName="postalCode" autocomplete="postal-code" inputmode="numeric" /></label>
                     <label class="field"><span>Country</span><input formControlName="country" autocomplete="country-name" /></label>
                   </div>
                 </fieldset>
 
+                @if (quote().speeds.length > 1) {
+                  <fieldset>
+                    <legend>Delivery speed</legend>
+                    <div class="payment-options">
+                      <label class="payment-option" [class.selected]="form.controls.shippingSpeed.value === 'standard'">
+                        <input type="radio" formControlName="shippingSpeed" value="standard" />
+                        <span><strong>Standard</strong><small>Regular courier delivery.</small></span>
+                      </label>
+                      <label class="payment-option" [class.selected]="form.controls.shippingSpeed.value === 'express'">
+                        <input type="radio" formControlName="shippingSpeed" value="express" />
+                        <span><strong>Express</strong><small>Faster delivery at the express rate.</small></span>
+                      </label>
+                    </div>
+                  </fieldset>
+                }
+
                 <fieldset>
                   <legend>Payment</legend>
                   <div class="payment-options">
-                    @for (option of store.paymentOptions(); track option.id) {
+                    @for (option of paymentOptions(); track option.id) {
                       <label class="payment-option" [class.selected]="form.controls.paymentMethod.value === option.id">
                         <input type="radio" formControlName="paymentMethod" [value]="option.id" />
                         <span><strong>{{ option.label }}</strong><small>{{ option.detail }}</small></span>
@@ -160,7 +192,10 @@
                 @if (checkoutError()) { <p class="drawer-note warn" role="alert">{{ checkoutError() }}</p> }
 
                 <div class="form-actions">
-                  <button class="link-btn" type="button" (click)="backToCart()">← Back to cart</button>
+                  <span class="form-links">
+                    <button class="link-btn" type="button" (click)="backToCart()">← Back to cart</button>
+                    <button class="link-btn" type="button" (click)="continueShopping()">Continue shopping</button>
+                  </span>
                   <button class="btn btn-dark" type="submit" [disabled]="placing() || !canCheckout()">
                     {{ placing() ? 'Placing order…' : 'Place order · ' + store.formatPrice(total()) }}
                   </button>
@@ -175,11 +210,11 @@
             <h2 id="summary-title">Your Order</h2>
             @if (step() === 'checkout') {
               <ul class="summary-items">
-                @for (e of entries(); track e.line.productId + e.line.size) {
+                @for (e of entries(); track lineKey(e.line)) {
                   <li>
-                    <span class="summary-thumb"><img [src]="thumb(e.product)" alt="" /><span class="thumb-qty">{{ e.line.quantity }}</span></span>
+                    <span class="summary-thumb"><img [src]="thumb(e.image)" alt="" /><span class="thumb-qty">{{ e.line.quantity }}</span></span>
                     <span class="summary-name">{{ e.product.name }}<small>{{ cartItemDetails(e) }}</small></span>
-                    <strong>{{ store.formatPrice(e.product.price * e.line.quantity) }}</strong>
+                    <strong>{{ store.formatPrice(e.price * e.line.quantity) }}</strong>
                   </li>
                 }
               </ul>
@@ -187,19 +222,33 @@
               <div class="sum"><span>Items</span><span>{{ itemCount() }}</span></div>
             }
             <div class="sum"><span>Subtotal</span><span>{{ store.formatPrice(subtotal()) }}</span></div>
-            <div class="sum"><span>Delivery</span><span>{{ delivery() ? store.formatPrice(delivery()) : 'Free' }}</span></div>
+            <div class="sum"><span>Delivery</span><span>{{ quote().label }}</span></div>
+            @if (taxEstimate(); as tax) {
+              @if (tax.totalTax) {
+                @if (tax.components.length) {
+                  @for (c of tax.components; track c.code) {
+                    <div class="sum"><span>{{ c.code }}{{ taxIncluded() ? ' (included)' : '' }}</span><span>{{ store.formatPrice(c.amount) }}</span></div>
+                  }
+                } @else {
+                  <div class="sum"><span>{{ taxSettings()?.label }}{{ taxIncluded() ? ' (included)' : '' }}</span><span>{{ store.formatPrice(tax.totalTax) }}</span></div>
+                }
+              }
+            }
             <div class="sum total"><span>Total</span><span>{{ store.formatPrice(total()) }}</span></div>
+            @if (quote().blockingError) { <p class="drawer-note warn" role="alert">{{ quote().blockingError }}</p> }
             @if (freeLeft() > 0) { <p class="drawer-note">Add {{ store.formatPrice(freeLeft()) }} more for free delivery.</p> }
             @if (step() === 'cart') {
               <button class="btn btn-dark btn-block" type="button" (click)="startCheckout()" [disabled]="!canCheckout()">
                 {{ canCheckout() ? 'Proceed to checkout' : 'Checkout unavailable' }}
               </button>
+            } @else {
+              <button class="link-btn summary-continue" type="button" (click)="continueShopping()">← Continue shopping</button>
             }
             <ul class="assurances">
               <li>No account needed</li>
               <li>The store confirms every order with you</li>
-              @if (store.paymentOptions().length) {
-                <li>{{ store.paymentOptions()[0].label }}{{ store.paymentOptions().length > 1 ? ' or ' + store.paymentOptions()[1].label.toLowerCase() : '' }}</li>
+              @if (paymentOptions().length) {
+                <li>{{ paymentOptions()[0].label }}{{ paymentOptions().length > 1 ? ' or ' + paymentOptions()[1].label.toLowerCase() : '' }}</li>
               }
             </ul>
           </aside>
