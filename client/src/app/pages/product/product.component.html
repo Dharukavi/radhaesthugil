@@ -3,7 +3,8 @@
     <div class="wrap">
       <nav class="crumbs" aria-label="Breadcrumb">
         <a routerLink="/">Home</a><span>/</span><a routerLink="/shop">Shop</a>
-        @if (p.category) { <span>/</span><a routerLink="/shop" [queryParams]="{ category: p.category.slug || p.category._id }">{{ p.category.name }}</a> }
+        @for (c of trail(); track c._id) { <span>/</span><a [routerLink]="store.categoryLink(c._id)">{{ c.name }}</a> }
+        @empty { @if (p.category) { <span>/</span><a routerLink="/shop" [queryParams]="{ category: p.category.slug || p.category._id }">{{ p.category.name }}</a> } }
       </nav>
 
       <div class="pdp">
@@ -44,13 +45,14 @@
           }
 
           @for (option of variantOptions(); track option.name) {
-            <fieldset class="sizes">
+            <fieldset class="sizes" [class.size-picker]="option.kind === 'size'" [class.color-picker]="option.kind === 'color'">
               <legend>{{ option.name }} @if (picked()[option.name]) { <span>: {{ picked()[option.name] }}</span> }</legend>
               @for (value of option.values; track value) {
                 <button type="button" [class.active]="picked()[option.name] === value" [class.unavailable]="!isValueAvailable(option.name, value)"
-                  [class.swatch]="!!swatchFor(option.name, value)" [attr.aria-pressed]="picked()[option.name] === value"
+                  [class.swatch]="(option.kind !== 'size' && !!swatchFor(option.name, value)) || (option.kind === 'color' && !!colorDot(value))" [attr.aria-pressed]="picked()[option.name] === value"
                   [attr.aria-label]="value + (isValueAvailable(option.name, value) ? '' : ', out of stock')" (click)="pickVariant(option.name, value)">
-                  @if (swatchFor(option.name, value); as swatch) { <img [src]="swatch" alt="" loading="lazy" /> }
+                  @if (option.kind !== 'size' ? swatchFor(option.name, value) : ''; as swatch) { <img [src]="swatch" alt="" loading="lazy" /> }
+                  @else if (option.kind === 'color' && colorDot(value)) { <i class="color-dot" [style.background]="colorDot(value)" aria-hidden="true"></i> }
                   {{ value }}
                 </button>
               }
@@ -107,12 +109,23 @@
               <p>@for (line of para; track $index) { {{ line }}@if (!$last) {<br />} }</p>
             }
           </details>
-          @if (detailRows().length) {
-            <details class="pdp-desc">
-              <summary>Product details</summary>
-              <dl class="pdp-specs">
-                @for (row of detailRows(); track row.label) { <dt>{{ row.label }}</dt><dd>{{ row.value }}</dd> }
-              </dl>
+          @if (specRows().length || detailRows().length) {
+            <details class="pdp-desc" [open]="specRows().length > 0">
+              <summary>Specifications</summary>
+              <table class="spec-table">
+                @if (specRows().length) {
+                  <tbody>
+                    <tr class="spec-group"><th colspan="2" scope="colgroup">{{ trail().length ? trail()[trail().length - 1].name : 'Specifications' }}</th></tr>
+                    @for (row of specRows(); track row.label) { <tr><th scope="row">{{ row.label }}</th><td>{{ row.value }}</td></tr> }
+                  </tbody>
+                }
+                @if (detailRows().length) {
+                  <tbody>
+                    @if (specRows().length) { <tr class="spec-group"><th colspan="2" scope="colgroup">Product details</th></tr> }
+                    @for (row of detailRows(); track row.label) { <tr><th scope="row">{{ row.label }}</th><td>{{ row.value }}</td></tr> }
+                  </tbody>
+                }
+              </table>
             </details>
           }
           <details class="pdp-desc">

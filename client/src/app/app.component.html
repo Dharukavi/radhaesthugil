@@ -53,7 +53,7 @@
   <nav class="cat-panel-list" aria-label="Categories">
     <a routerLink="/shop" [queryParams]="{}" (click)="categoriesOpen.set(false)"><span class="cat-thumb all" aria-hidden="true">✿</span><span>All products</span><small>{{ store.products().length }}</small></a>
     @for (c of store.categories(); track c._id) {
-      <a routerLink="/shop" [queryParams]="{ category: c.slug }" (click)="categoriesOpen.set(false)">
+      <a [routerLink]="store.categoryLink(c._id)" (click)="categoriesOpen.set(false)" [class.sub]="c.depth > 0" [style.padding-left.px]="c.depth ? 16 + c.depth * 18 : null">
         <span class="cat-thumb">@if (c.image) { <img [src]="thumb(c.image)" alt="" loading="lazy" width="44" height="44" /> }</span>
         <span>{{ c.name }}</span><small>{{ c.count }}</small>
       </a>
@@ -77,8 +77,8 @@
     <nav aria-label="Shop">
       <h3>Shop</h3>
       <a routerLink="/shop">All products</a>
-      @for (c of store.categories().slice(0, 6); track c._id) { <a routerLink="/shop" [queryParams]="{ category: c.slug }">{{ c.name }}</a> }
-      @if (store.categories().length > 6) { <button type="button" class="link-btn footer-more" (click)="openCategories()">All categories</button> }
+      @for (c of store.topCategories().slice(0, 6); track c._id) { <a [routerLink]="store.categoryLink(c._id)">{{ c.name }}</a> }
+      @if (store.categories().length > 6 || store.topCategories().length < store.categories().length) { <button type="button" class="link-btn footer-more" (click)="openCategories()">All categories</button> }
     </nav>
     <nav aria-label="Support">
       <h3>Support</h3>

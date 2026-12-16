@@ -39,7 +39,7 @@
       <h2 class="section-title">Shop by category</h2>
       <div class="cat-grid">
         @for (c of categories(); track c._id) {
-          <a class="cat-tile" routerLink="/shop" [queryParams]="{ category: c.slug }">
+          <a class="cat-tile" [routerLink]="store.categoryLink(c._id)">
             <span class="cat-img"><img [src]="c.image" [alt]="c.name" loading="lazy" width="480" height="600" /></span>
             <span class="cat-name">{{ c.name }}</span>
             <span class="btn btn-small">Shop now</span>

@@ -4,9 +4,10 @@ import { Meta, Title } from '@angular/platform-browser';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { ProductCardComponent } from '../../components/product-card/product-card.component';
-import { ProductImage, ProductVariant } from '../../models';
+import { CategoryAttribute, ProductImage, ProductVariant } from '../../models';
 import { CartService, hasVariants } from '../../services/cart.service';
-import { StoreService, inStock, sized, variesInPrice } from '../../services/store.service';
+import { StoreService, inStock, sized, titleCase, variesInPrice } from '../../services/store.service';
+import { productAttributeValues } from '../../utils/categories';
 import { WhatsappService } from '../../services/whatsapp.service';
 
 /**
@@ -42,12 +43,37 @@ export class ProductComponent {
 
   readonly hasVariants = computed(() => !!this.product() && hasVariants(this.product()!));
 
-  /** Variant options with at least one sold value, in the seller's order. */
+  /** The product's category and its parents, top level first (for breadcrumbs). */
+  readonly trail = computed(() => this.store.categoryTrail(this.product()?.category?._id));
+
+  /** Attributes the seller defined on this category and its parents (DigiSmartShoppe category attributes). */
+  readonly categoryAttributes = computed<CategoryAttribute[]>(() => {
+    const byKey = new Map<string, CategoryAttribute>();
+    for (const c of this.trail()) for (const a of c.attributes ?? []) if (!byKey.has(a.key)) byKey.set(a.key, a);
+    return [...byKey.values()];
+  });
+
+  /**
+   * Variant options with at least one sold value, in the seller's order. An option
+   * that matches a category attribute marked as a variant option (Size, Color…)
+   * lists its values in the category's order and shows colour swatches.
+   */
   readonly variantOptions = computed(() => {
     const p = this.product();
     if (!p || !hasVariants(p)) return [];
+    const attributes = this.categoryAttributes().filter(a => a.isVariantOption);
     return (p.variantOptions ?? [])
-      .map(o => ({ name: o.name, values: o.values.filter(v => p.variants!.some(x => x.options.some(i => i.name === o.name && i.value === v))) }))
+      .map(o => {
+        const attribute = attributes.find(a => a.label.trim().toLowerCase() === o.name.trim().toLowerCase() || a.key === o.name.trim().toLowerCase());
+        let values = o.values.filter(v => p.variants!.some(x => x.options.some(i => i.name === o.name && i.value === v)));
+        if (attribute?.values?.length) {
+          const order = attribute.values.map(v => v.trim().toLowerCase());
+          const rank = (v: string) => { const i = order.indexOf(v.trim().toLowerCase()); return i < 0 ? order.length : i; };
+          values = [...values].sort((a, b) => rank(a) - rank(b));
+        }
+        const name = (attribute?.label ?? o.name).toLowerCase();
+        return { name: o.name, values, kind: /colou?r/.test(name) ? 'color' : /size/.test(name) ? 'size' : '' };
+      })
       .filter(o => o.values.length);
   });
 
@@ -113,22 +139,45 @@ export class ProductComponent {
   );
 
   readonly paragraphs = computed(() => (this.product()?.description ?? '').split(/\n{2,}/).map(p => p.split('\n')));
+  /**
+   * Specifications: the product's values for each category attribute (label and unit,
+   * in the category's order), then any other attribute values the product carries.
+   */
+  readonly specRows = computed(() => {
+    const p = this.product();
+    if (!p) return [];
+    const rows: { label: string; value: string }[] = [];
+    const defined = this.categoryAttributes();
+    for (const a of defined) {
+      const order = (a.values ?? []).map(v => v.trim().toLowerCase());
+      const rank = (v: string) => { const i = order.indexOf(v.trim().toLowerCase()); return i < 0 ? order.length : i; };
+      const values = productAttributeValues(p, a).sort((x, y) => rank(x) - rank(y));
+      if (values.length) rows.push({ label: a.label, value: values.map(v => (a.unit ? `${v} ${a.unit}` : v)).join(', ') });
+    }
+    for (const extra of p.customAttributes ?? []) {
+      if (defined.some(a => a.key === extra.key)) continue;
+      const values = (extra.values ?? []).map(v => v.trim()).filter(Boolean);
+      if (values.length) rows.push({ label: titleCase(extra.key.replace(/[_-]+/g, ' ')), value: values.join(', ') });
+    }
+    return rows;
+  });
+
   /** Product details from DigiSmartShoppe (material, care, origin…) as label/value rows. */
   readonly detailRows = computed(() => {
     const p = this.product();
     const a = p?.attributes;
-    if (!a) return [];
+    if (!p) return [];
     const rows: [string, string | undefined][] = [
       ['Brand', p.brand],
-      ['Material', a.material],
-      ['Fit / style', a.fit],
-      ['Pattern', a.pattern],
-      ['Occasion', a.occasion],
-      ['Care', a.careInstructions],
-      ['Country of origin', a.countryOfOrigin],
-      ['Manufacturer', a.manufacturerDetails],
-      ['Packer', a.packerDetails],
-      ['Importer', a.importerDetails],
+      ['Material', a?.material],
+      ['Fit / style', a?.fit],
+      ['Pattern', a?.pattern],
+      ['Occasion', a?.occasion],
+      ['Care', a?.careInstructions],
+      ['Country of origin', a?.countryOfOrigin],
+      ['Manufacturer', a?.manufacturerDetails],
+      ['Packer', a?.packerDetails],
+      ['Importer', a?.importerDetails],
     ];
     return rows.filter(([, v]) => !!v?.trim()).map(([label, value]) => ({ label, value: value!.trim() }));
   });
@@ -188,6 +237,12 @@ export class ProductComponent {
     return (this.product()?.variants ?? []).some(
       v => v.isAvailable && v.stockQuantity > 0 && v.options.every(o => (o.name === name ? o.value === value : !chosen[o.name] || chosen[o.name] === o.value)),
     );
+  }
+
+  /** A CSS colour for a colour value ("Pink", "#f4c2c2"), or '' when it isn't one. */
+  colorDot(value: string): string {
+    const css = value.trim().toLowerCase().replace(/\s+/g, '');
+    return typeof CSS !== 'undefined' && CSS.supports?.('color', css) ? css : '';
   }
 
   /** A photo for a value (used as a colour swatch). */

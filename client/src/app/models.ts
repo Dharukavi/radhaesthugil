@@ -1,7 +1,36 @@
 export interface DigiCategory {
   _id: string;
   name: string;
+  /** Stored with the parents' slugs in front, e.g. "kids-diaper--reusable-cotton-diaper". */
   slug?: string;
+  parent?: string | null;
+}
+
+/** A category attribute (from the category's template, own and inherited). */
+export interface CategoryAttribute {
+  key: string;
+  label: string;
+  type: 'select' | 'multiselect' | 'text' | 'number';
+  values: string[];
+  unit?: string;
+  /** Shown as a storefront filter. */
+  filterable?: boolean;
+  /** Offered as a variant option (Size, Color…). */
+  isVariantOption?: boolean;
+}
+
+/** A category from the storefront's category tree, in the seller's order. */
+export interface StoreCategory extends DigiCategory {
+  slug: string;
+  parent: string | null;
+  sortOrder?: number;
+  attributes?: CategoryAttribute[];
+  description?: string;
+  /** Tile image; empty means use a product photo. */
+  imageUrl?: string;
+  /** Wide banner for the category page. */
+  bannerUrl?: string;
+  seo?: { metaTitle: string; metaDescription: string };
 }
 
 export interface ProductImage {
@@ -96,6 +125,8 @@ export interface DigiProduct {
   variantsEnabled?: boolean;
   variantOptions?: { name: string; values: string[] }[];
   variants?: ProductVariant[];
+  /** Values for the category's attribute template, e.g. [{ key: 'fabric', values: ['Silk'] }]. */
+  customAttributes?: { key: string; values: string[] }[];
 }
 
 export interface StoreMarket {
@@ -134,6 +165,8 @@ export interface StorefrontData {
     };
   };
   products: DigiProduct[];
+  /** Active categories with visible products, and their ancestors, in the seller's order. */
+  categories?: StoreCategory[];
   selectedCountry?: string;
 }
 

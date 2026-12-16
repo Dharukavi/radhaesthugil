@@ -32,7 +32,7 @@ export class HomeComponent implements OnInit, OnDestroy {
 
   readonly newArrivals = computed(() => [...this.store.products()].reverse().slice(0, 8));
   readonly onSale = computed(() => this.store.products().filter(p => discountPercent(p) > 0).slice(0, 4));
-  readonly categories = computed(() => this.store.categories().map(c => ({ ...c, image: sized(c.image, 480, 600) })));
+  readonly categories = computed(() => this.store.topCategories().map(c => ({ ...c, image: sized(c.image, 480, 600) })));
 
   ngOnInit(): void {
     this.start();

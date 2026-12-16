@@ -1,12 +1,34 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { Meta, Title } from '@angular/platform-browser';
+import { ActivatedRoute, Params, Router, RouterLink } from '@angular/router';
 import { ProductCardComponent } from '../../components/product-card/product-card.component';
-import { StoreService, discountPercent, inStock } from '../../services/store.service';
+import { CategoryAttribute, DigiProduct } from '../../models';
+import { StoreService, discountPercent, inStock, sized } from '../../services/store.service';
+import { MAX_CATEGORY_DEPTH, ShopCategory, categoryFromSegments, filterAttributes, productAttributeValues, subtreeIds } from '../../utils/categories';
 
 type Sort = 'new' | 'price-asc' | 'price-desc' | 'offer';
 
+/** A filter group: Brand, or a category attribute marked "show as filter". */
+interface FilterGroup {
+  /** URL parameter: "brand" or "f.<attribute key>". */
+  param: string;
+  label: string;
+  unit: string;
+  values: { value: string; count: number; selected: boolean }[];
+}
+
+const SITE = 'Radhe’s Thugil';
+const DEFAULT_DESCRIPTION = 'Soft, breathable muslin baby wear from Radhe’s Thugil, Kumbakonam.';
+const norm = (value: string): string => value.trim().toLowerCase();
+
+/**
+ * Shop and category pages, following DigiSmartShoppe's storefront:
+ * clean category URLs (/shop/c/kids-diaper/…), category banner and SEO,
+ * brand and attribute filters with counts (kept in the URL), and search
+ * inside the current category.
+ */
 @Component({
   selector: 'rt-shop',
   standalone: true,
@@ -17,25 +39,104 @@ export class ShopComponent {
   readonly store = inject(StoreService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  private readonly titleService = inject(Title);
+  private readonly meta = inject(Meta);
   private readonly params = toSignal(this.route.queryParamMap, { requireSync: true });
+  private readonly path = toSignal(this.route.paramMap, { requireSync: true });
   readonly filtersOpen = signal(false);
+  readonly showFullDescription = signal(false);
 
-  readonly category = computed(() => this.params().get('category') ?? '');
+  readonly segments = computed(() => {
+    const segments: string[] = [];
+    for (let i = 1; i <= MAX_CATEGORY_DEPTH; i++) {
+      const value = this.path().get('c' + i);
+      if (!value) break;
+      segments.push(value);
+    }
+    return segments;
+  });
   readonly query = computed(() => this.params().get('q') ?? '');
   readonly sort = computed(() => (this.params().get('sort') as Sort) || 'new');
   readonly inStockOnly = computed(() => this.params().get('stock') === '1');
 
-  readonly activeCategory = computed(() => this.store.categories().find(c => c.slug === this.category() || c._id === this.category()));
-  readonly title = computed(() => this.query() ? `Results for “${this.query()}”` : this.activeCategory()?.name ?? 'Shop all');
+  /** The category in the URL path; an unknown path shows all products (as in DigiSmartShoppe). */
+  readonly activeCategory = computed<ShopCategory | undefined>(() =>
+    this.segments().length ? categoryFromSegments(this.store.categories(), this.segments()) : undefined,
+  );
+  readonly unknownCategory = computed(() => this.segments().length > 0 && !!this.store.data() && !this.activeCategory());
+  readonly trail = computed(() => this.store.categoryTrail(this.activeCategory()?._id));
+  readonly subcategories = computed(() => {
+    const c = this.activeCategory();
+    return c ? this.store.categories().filter(x => x.parent === c._id) : [];
+  });
+  readonly banner = computed(() => (this.activeCategory()?.bannerUrl ? sized(this.activeCategory()!.bannerUrl, 1600, 500) : ''));
+  readonly description = computed(() => (this.activeCategory()?.description ?? '').trim());
+  readonly shortDescription = computed(() => this.description().split(/\n{2,}/)[0]);
 
-  readonly results = computed(() => {
+  readonly title = computed(() => {
+    const c = this.activeCategory();
+    if (this.query()) return c ? `“${this.query()}” in ${c.name}` : `Results for “${this.query()}”`;
+    return c?.name ?? 'Shop all';
+  });
+
+  /** Products in the category (and its subcategories), matching the search and stock filter. */
+  private readonly scoped = computed(() => {
+    const c = this.activeCategory();
+    const ids = c ? subtreeIds(this.store.categories(), c._id) : null;
     const q = this.query().toLowerCase();
-    const cat = this.activeCategory();
-    let list = this.store.products().filter(p =>
-      (!this.category() || (cat && p.category?._id === cat._id)) &&
-      (!q || `${p.name} ${p.description} ${p.category?.name ?? ''}`.toLowerCase().includes(q)) &&
+    return this.store.products().filter(p =>
+      (!ids || (!!p.category?._id && ids.has(p.category._id))) &&
+      (!q || searchText(p).includes(q)) &&
       (!this.inStockOnly() || inStock(p)),
     );
+  });
+
+  /** Filterable attributes of this category and its subcategories (all categories on /shop). */
+  readonly attributes = computed<CategoryAttribute[]>(() => filterAttributes(this.store.categories(), this.activeCategory()?._id));
+
+  /** Selected filter values by URL parameter, e.g. { brand: ['nalli'], 'f.fabric': ['silk'] }. */
+  readonly selected = computed(() => {
+    const map = new Map<string, string[]>();
+    for (const key of this.params().keys) {
+      if (key === 'brand' || key.startsWith('f.')) map.set(key, this.params().getAll(key).filter(Boolean));
+    }
+    return map;
+  });
+
+  readonly groups = computed<FilterGroup[]>(() => {
+    const scoped = this.scoped();
+    const groups: FilterGroup[] = [];
+    const build = (param: string, label: string, unit: string, valuesOf: (p: DigiProduct) => string[], known: string[]) => {
+      // Counts in a group ignore that group's own choices, so several values can be ticked.
+      const base = scoped.filter(p => this.matches(p, param));
+      const chosen = (this.selected().get(param) ?? []).map(norm);
+      const counts = new Map<string, { value: string; count: number }>();
+      for (const value of known) counts.set(norm(value), { value, count: 0 });
+      for (const p of base) for (const value of new Set(valuesOf(p).map(v => v.trim()))) {
+        const entry = counts.get(norm(value)) ?? { value, count: 0 };
+        entry.count++;
+        counts.set(norm(value), entry);
+      }
+      const values = [...counts.entries()]
+        .filter(([key, v]) => v.count > 0 || chosen.includes(key))
+        .map(([key, v]) => ({ value: v.value, count: v.count, selected: chosen.includes(key) }));
+      // A group whose only value covers every product doesn't narrow anything: hide it.
+      if (!values.length || (values.length === 1 && !values[0].selected && values[0].count === base.length)) return;
+      groups.push({ param, label, unit, values });
+    };
+    build('brand', 'Brand', '', p => (p.brand?.trim() ? [p.brand] : []), []);
+    for (const a of this.attributes()) build('f.' + a.key, a.label, a.unit ?? '', p => productAttributeValues(p, a), a.values ?? []);
+    return groups;
+  });
+
+  /** Active filters as removable chips, e.g. "Fabric: Silk". */
+  readonly chips = computed(() => {
+    const labels = new Map<string, string>([['brand', 'Brand'], ...this.attributes().map(a => ['f.' + a.key, a.label] as [string, string])]);
+    return [...this.selected().entries()].flatMap(([param, values]) => values.map(value => ({ param, value, label: `${labels.get(param) ?? param.replace(/^f\./, '')}: ${value}` })));
+  });
+
+  readonly results = computed(() => {
+    let list = this.scoped().filter(p => this.matches(p));
     switch (this.sort()) {
       case 'price-asc': list = [...list].sort((a, b) => a.price - b.price); break;
       case 'price-desc': list = [...list].sort((a, b) => b.price - a.price); break;
@@ -45,10 +146,97 @@ export class ShopComponent {
     return list;
   });
 
-  set(params: Record<string, string | null>): void {
-    this.router.navigate([], { queryParams: params, queryParamsHandling: 'merge', replaceUrl: true });
+  constructor() {
+    // Old links (/shop?category=<slug or id>) move to the clean category URL.
+    effect(() => {
+      const old = this.params().get('category');
+      const categories = this.store.categories();
+      if (!old || !this.store.data()) return;
+      const c = categories.find(x => x._id === old || x.slug === old || x.segment === old);
+      untracked(() => {
+        const params: Params = this.currentParams();
+        delete params['category'];
+        this.router.navigate(c ? this.store.categoryLink(c._id) : ['/shop'], { queryParams: params, replaceUrl: true });
+      });
+    });
+
+    // Page title and description from the category's SEO fields.
+    effect(() => {
+      const c = this.activeCategory();
+      const title = c ? `${c.seo?.metaTitle?.trim() || c.name} | ${SITE}` : this.query() ? `Search | ${SITE}` : `Shop | ${SITE}`;
+      const description = c ? c.seo?.metaDescription?.trim() || this.shortDescription() || `${c.name} from ${SITE}.` : DEFAULT_DESCRIPTION;
+      untracked(() => {
+        this.titleService.setTitle(title);
+        this.meta.updateTag({ name: 'description', content: description.slice(0, 300) });
+        this.meta.updateTag({ property: 'og:title', content: title });
+        this.meta.updateTag({ property: 'og:description', content: description.slice(0, 300) });
+        if (c?.bannerUrl || c?.imageUrl) this.meta.updateTag({ property: 'og:image', content: c.bannerUrl || c.imageUrl! });
+        else this.meta.removeTag("property='og:image'");
+      });
+    });
   }
 
+  /** Link to a category page; keeps search, sort and stock, and filters the new category also has. */
+  categoryParams(id: string | undefined): Params {
+    const keep = new Set(['brand', ...filterAttributes(this.store.categories(), id).map(a => 'f.' + a.key)]);
+    const params: Params = {};
+    for (const key of this.params().keys) {
+      if (key === 'category') continue;
+      if (key === 'q' || key === 'sort' || key === 'stock' || keep.has(key)) params[key] = this.params().getAll(key);
+    }
+    return params;
+  }
+
+  categoryLink(id: string | undefined): string[] { return this.store.categoryLink(id); }
+
+  toggle(param: string, value: string): void {
+    const current = this.selected().get(param) ?? [];
+    const next = current.some(v => norm(v) === norm(value)) ? current.filter(v => norm(v) !== norm(value)) : [...current, value];
+    this.set({ [param]: next.length ? next : null });
+  }
+
+  set(params: Record<string, string | string[] | null>): void {
+    this.router.navigate([], { relativeTo: this.route, queryParams: params, queryParamsHandling: 'merge', replaceUrl: true });
+  }
+
+  /** Searches this category when one is open (as DigiSmartShoppe's category pages do). */
   search(value: string): void { this.set({ q: value.trim() || null }); }
-  clear(): void { this.router.navigate([], { queryParams: {} }); }
+
+  /** Same search across the whole shop. */
+  searchAll(): void { this.router.navigate(['/shop'], { queryParams: { q: this.query() || null } }); }
+
+  clear(): void {
+    this.router.navigate(this.activeCategory() ? this.store.categoryLink(this.activeCategory()!._id) : ['/shop'], { queryParams: {} });
+  }
+
+  clearAll(): void { this.router.navigate(['/shop'], { queryParams: {} }); }
+
+  thumb(url: string): string { return sized(url, 120, 120); }
+
+  /** Whether a product passes the brand and attribute filters (all groups, or all but one). */
+  private matches(p: DigiProduct, skip = ''): boolean {
+    for (const [param, values] of this.selected()) {
+      if (param === skip || !values.length) continue;
+      const wanted = values.map(norm);
+      let have: string[];
+      if (param === 'brand') have = p.brand?.trim() ? [p.brand] : [];
+      else {
+        const key = param.slice(2);
+        const a = this.attributes().find(x => x.key === key);
+        have = a ? productAttributeValues(p, a) : (p.customAttributes?.find(x => x.key === key)?.values ?? []);
+      }
+      if (!have.some(v => wanted.includes(norm(v)))) return false;
+    }
+    return true;
+  }
+
+  private currentParams(): Params {
+    const params: Params = {};
+    for (const key of this.params().keys) params[key] = this.params().getAll(key);
+    return params;
+  }
+}
+
+function searchText(p: DigiProduct): string {
+  return [p.name, p.description, p.category?.name, p.brand, ...(p.customAttributes ?? []).flatMap(a => a.values)].filter(Boolean).join(' ').toLowerCase();
 }

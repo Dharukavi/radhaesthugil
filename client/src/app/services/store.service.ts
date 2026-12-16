@@ -1,10 +1,12 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
-import { DigiCategory, DigiProduct, OrderRequest, OrderResponse, PackageDimensions, PaymentMethod, Receipt, StorefrontData } from '../models';
+import { DigiProduct, OrderRequest, OrderResponse, PackageDimensions, PaymentMethod, Receipt, StorefrontData } from '../models';
 import { ShippingSpeed, availableSpeeds, calculatePerKgShipping, calculateWeightShippingFee, orderWeight } from '../utils/shipping';
 
-export type ShopCategory = DigiCategory & { slug: string; image: string; count: number };
+import { ShopCategory, buildCategories, categoryLink, categoryTrail } from '../utils/categories';
+
+export type { ShopCategory } from '../utils/categories';
 
 /** What delivery costs for a cart, worked out the same way as DigiSmartShoppe's cart. */
 export interface DeliveryQuote {
@@ -94,16 +96,19 @@ export class StoreService {
     return d.products.filter(p => p.isPublished && (showSoldOut || inStock(p)));
   });
 
-  readonly categories = computed<ShopCategory[]>(() => {
-    const map = new Map<string, ShopCategory>();
-    for (const p of this.products()) {
-      if (!p.category?._id) continue;
-      const existing = map.get(p.category._id);
-      if (existing) existing.count++;
-      else map.set(p.category._id, { ...p.category, slug: p.category.slug || slugify(p.category.name), image: p.images?.[0]?.url ?? '', count: 1 });
-    }
-    return [...map.values()];
-  });
+  /** Category tree in the seller's order (parents before their subcategories), with product counts. */
+  readonly categories = computed<ShopCategory[]>(() => buildCategories(this.data()?.categories, this.products()));
+  readonly topCategories = computed(() => this.categories().filter(c => !c.parent));
+
+  /** Clean link for a category page, e.g. ['/shop', 'c', 'kids-diaper', 'reusable-cotton-diaper']. */
+  categoryLink(id: string | undefined): string[] {
+    return categoryLink(this.categories(), id);
+  }
+
+  /** The category and its ancestors, top level first (for breadcrumbs). */
+  categoryTrail(id: string | undefined): ShopCategory[] {
+    return categoryTrail(this.categories(), id);
+  }
 
   private loaded = false;
 

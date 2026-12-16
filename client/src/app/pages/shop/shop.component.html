@@ -1,9 +1,43 @@
-<section class="page-banner">
+<section class="page-banner" [class.has-banner]="!!banner()" [style.background-image]="banner() ? 'linear-gradient(rgba(42,20,52,.45), rgba(42,20,52,.45)), url(' + banner() + ')' : null">
   <div class="wrap">
-    <nav class="crumbs" aria-label="Breadcrumb"><a routerLink="/">Home</a><span>/</span><a routerLink="/shop">Shop</a>@if (activeCategory()) {<span>/</span><span>{{ activeCategory()!.name }}</span>}</nav>
+    <nav class="crumbs" aria-label="Breadcrumb">
+      <a routerLink="/">Home</a><span>/</span>
+      @if (trail().length) {
+        <a routerLink="/shop">Shop</a>
+        @for (c of trail(); track c._id; let last = $last) {
+          <span>/</span>
+          @if (last) { <span aria-current="page">{{ c.name }}</span> } @else { <a [routerLink]="categoryLink(c._id)">{{ c.name }}</a> }
+        }
+      } @else { <span aria-current="page">Shop</span> }
+    </nav>
     <h1>{{ title() }}</h1>
   </div>
 </section>
+
+@if (activeCategory(); as c) {
+  @if (c.imageUrl || description() || subcategories().length) {
+    <section class="cat-intro">
+      <div class="wrap cat-intro-inner">
+        @if (c.imageUrl) { <img class="cat-intro-img" [src]="thumb(c.imageUrl)" [alt]="c.name" width="96" height="96" /> }
+        <div class="cat-intro-text">
+          @if (description()) {
+            <p class="cat-desc">{{ showFullDescription() ? description() : shortDescription() }}</p>
+            @if (shortDescription() !== description()) {
+              <button class="link-btn" type="button" (click)="showFullDescription.set(!showFullDescription())">{{ showFullDescription() ? 'Show less' : 'Read more' }}</button>
+            }
+          }
+          @if (subcategories().length) {
+            <div class="cat-chips" aria-label="Subcategories">
+              @for (s of subcategories(); track s._id) {
+                <a class="cat-chip" [routerLink]="categoryLink(s._id)" [queryParams]="categoryParams(s._id)">{{ s.name }} <span>{{ s.count }}</span></a>
+              }
+            </div>
+          }
+        </div>
+      </div>
+    </section>
+  }
+}
 
 <section class="section shop">
   <div class="wrap shop-layout">
@@ -12,16 +46,28 @@
 
       <form class="filter-block" (ngSubmit)="search(q.value)">
         <label for="shop-q">Search</label>
-        <div class="search-inline"><input #q id="shop-q" type="search" [value]="query()" placeholder="Search products" /><button type="submit" aria-label="Search">→</button></div>
+        <div class="search-inline"><input #q id="shop-q" type="search" [value]="query()" [placeholder]="activeCategory() ? 'Search in ' + activeCategory()!.name : 'Search products'" /><button type="submit" aria-label="Search">→</button></div>
+        @if (activeCategory() && query()) {
+          <button class="link-btn search-all" type="button" (click)="searchAll()">Search all products for “{{ query() }}”</button>
+        }
       </form>
 
       <div class="filter-block">
         <h3>Categories</h3>
-        <button type="button" class="filter-link" [class.active]="!category()" (click)="set({ category: null })">All products <span>{{ store.products().length }}</span></button>
+        <a class="filter-link" [class.active]="!activeCategory()" routerLink="/shop" [queryParams]="categoryParams(undefined)" (click)="filtersOpen.set(false)">All products <span>{{ store.products().length }}</span></a>
         @for (c of store.categories(); track c._id) {
-          <button type="button" class="filter-link" [class.active]="activeCategory()?._id === c._id" (click)="set({ category: c.slug }); filtersOpen.set(false)">{{ c.name }} <span>{{ c.count }}</span></button>
+          <a class="filter-link" [class.active]="activeCategory()?._id === c._id" [style.padding-left.px]="12 + c.depth * 14" [routerLink]="categoryLink(c._id)" [queryParams]="categoryParams(c._id)" (click)="filtersOpen.set(false)">{{ c.name }} <span>{{ c.count }}</span></a>
         }
       </div>
+
+      @for (g of groups(); track g.param) {
+        <fieldset class="filter-block filter-group">
+          <legend>{{ g.label }}</legend>
+          @for (v of g.values; track v.value) {
+            <label class="check"><input type="checkbox" [checked]="v.selected" (change)="toggle(g.param, v.value)" /> {{ v.value }}{{ g.unit ? ' ' + g.unit : '' }} <span class="filter-count">{{ v.count }}</span></label>
+          }
+        </fieldset>
+      }
 
       <div class="filter-block">
         <h3>Availability</h3>
@@ -44,7 +90,7 @@
       <div class="toolbar">
         <span>{{ results().length }} {{ results().length === 1 ? 'product' : 'products' }}</span>
         <div class="toolbar-actions">
-          <button class="btn btn-outline btn-small filter-toggle" type="button" (click)="filtersOpen.set(true)">Filter</button>
+          <button class="btn btn-outline btn-small filter-toggle" type="button" (click)="filtersOpen.set(true)">Filter{{ chips().length ? ' (' + chips().length + ')' : '' }}</button>
           <label class="sort"><span class="sr-only">Sort by</span>
             <select [ngModel]="sort()" (ngModelChange)="set({ sort: $event === 'new' ? null : $event })">
               <option value="new">Newest</option>
@@ -56,15 +102,30 @@
         </div>
       </div>
 
+      @if (chips().length) {
+        <div class="filter-chips" aria-label="Active filters">
+          @for (chip of chips(); track chip.param + chip.value) {
+            <button class="filter-chip" type="button" (click)="toggle(chip.param, chip.value)" [attr.aria-label]="'Remove ' + chip.label">{{ chip.label }} <span aria-hidden="true">✕</span></button>
+          }
+          <button class="link-btn" type="button" (click)="clear()">Clear all</button>
+        </div>
+      }
+
       @if (store.loading() && !store.data()) {
         <div class="grid products">@for (i of [1, 2, 3, 4, 5, 6]; track i) { <div class="skeleton"></div> }</div>
       } @else if (store.error()) {
         <p class="notice">The collection is temporarily unavailable. <button class="link-btn" type="button" (click)="store.load(true)">Try again</button></p>
       } @else {
+        @if (unknownCategory()) {
+          <p class="notice">We couldn't find that category, so here are all our products.</p>
+        }
         <div class="grid products">
           @for (p of results(); track p._id) { <rt-product-card [product]="p" /> }
           @empty {
-            <div class="notice">No products match these filters. <button class="link-btn" type="button" (click)="clear()">Clear filters</button></div>
+            <div class="notice">No products match these filters.
+              <button class="link-btn" type="button" (click)="clear()">Clear filters</button>
+              @if (activeCategory() && query()) { or <button class="link-btn" type="button" (click)="searchAll()">search all products</button> }
+            </div>
           }
         </div>
       }

@@ -53,9 +53,12 @@ export class AppComponent implements OnInit {
     if (this.searchOpen()) setTimeout(() => document.getElementById('site-search')?.focus());
   }
 
+  /** On a category page the header search looks inside that category (as DigiSmartShoppe does). */
   search(): void {
     const q = this.query.trim();
-    this.router.navigate(['/shop'], { queryParams: q ? { q } : {} });
+    const path = this.router.parseUrl(this.router.url).root.children['primary']?.segments.map(s => s.path) ?? [];
+    const inCategory = path[0] === 'shop' && path[1] === 'c' && path.length > 2;
+    this.router.navigate(inCategory ? ['/', ...path] : ['/shop'], { queryParams: q ? { q } : {} });
     this.query = '';
   }
 }
