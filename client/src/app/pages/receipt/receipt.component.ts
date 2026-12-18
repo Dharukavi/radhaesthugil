@@ -49,6 +49,13 @@ export class ReceiptComponent {
   readonly email = computed(() => this.receipt()?.store.email || invoice.billFrom.email);
   readonly mobile = computed(() => this.receipt()?.store.phone || this.receipt()?.store.whatsappNumber || invoice.billFrom.mobile);
   readonly whatsappNumber = computed(() => this.receipt()?.store.whatsappNumber || invoice.billFrom.mobile);
+  readonly instagramUrl = `https://www.instagram.com/${invoice.instagramHandle.replace(/^@/, '')}/`;
+
+  /** WhatsApp chat link for a phone number on the receipt. */
+  whatsappLink(number: string): string {
+    const phone = normalisePhone(number, this.receipt()?.store.country || 'India');
+    return phone ? `https://wa.me/${phone}` : '';
+  }
   readonly date = computed(() => (this.order() ? this.formatDate(this.order()!.createdAt) : ''));
   readonly invoiceNumber = computed(() => (this.order() ? invoice.invoiceNumber(this.order()!.orderNumber) : ''));
   readonly billToLines = computed(() => {

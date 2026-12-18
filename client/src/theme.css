@@ -182,7 +182,7 @@ em { font-style: italic; color: var(--purple); }
 
 /* Reviews */
 .reviews { background: var(--plum); color: #fff; }
-.review-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; }
+.review-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 400px)); justify-content: center; gap: 22px; }
 .review { margin: 0; padding: 28px; border-radius: var(--radius); background: rgba(255, 255, 255, .08); border: 1px solid rgba(255, 255, 255, .14); display: grid; gap: 14px; align-content: start; }
 .stars { color: #f3c969; letter-spacing: 3px; }
 .review blockquote { margin: 0; font: italic 17px/1.6 var(--serif); }
@@ -588,5 +588,52 @@ em { font-style: italic; color: var(--purple); }
 .spec-table .spec-group th { background: var(--lavender); color: var(--plum); font: 700 12px var(--sans); letter-spacing: .14em; text-transform: uppercase; }
 .sizes button .color-dot { display: inline-block; width: 22px; height: 22px; border-radius: 50%; border: 1px solid rgba(0, 0, 0, .15); flex: none; }
 .sizes.color-picker button.swatch { padding: 6px 14px 6px 8px; }
+/* Collapsible category lists: a row is the category link plus an open/close arrow */
+.cat-row { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.cat-row > a { flex: 1; min-width: 0; }
+.cat-toggle { flex: none; width: 34px; height: 34px; display: grid; place-items: center; border: 0; border-radius: 8px; background: none; color: var(--plum); cursor: pointer; font-size: 20px; line-height: 1; }
+.cat-toggle span { display: inline-block; transition: transform .2s; }
+.cat-toggle.open span { transform: rotate(90deg); }
+.cat-toggle:hover { background: var(--lavender); }
 .cat-panel-list a.sub { font-size: 14px; grid-template-columns: 34px 1fr auto; }
 .cat-panel-list a.sub .cat-thumb { width: 34px; height: 34px; }
+
+/* Product card labels (New, Clearance) next to the discount badge */
+.pc-media .badges { position: absolute; top: 12px; left: 12px; z-index: 1; display: flex; flex-wrap: wrap; gap: 6px; }
+.pc-media .badges .badge { position: static; }
+.badge-new { background: var(--purple); }
+.badge-clear { background: #b4532a; }
+
+/* Home: shop by age */
+.age-section { padding-bottom: 0; }
+.age-strip { display: flex; justify-content: center; gap: 26px; overflow-x: auto; padding: 4px 4px 12px; scroll-snap-type: x mandatory; }
+.age-tile { flex: none; display: grid; justify-items: center; gap: 10px; scroll-snap-align: start; }
+.age-img { width: 128px; height: 128px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: var(--lavender); border: 3px solid #fff; box-shadow: 0 0 0 2px var(--lavender-2); transition: box-shadow .2s; }
+.age-img img { width: 100%; height: 100%; object-fit: cover; }
+.age-img b { color: var(--purple); font-size: 34px; }
+.age-tile:hover .age-img { box-shadow: 0 0 0 3px var(--purple); }
+.age-name { font-weight: 700; color: var(--plum); font-size: 15px; }
+
+/* Home: Offers / New arrivals / Clearance banners */
+.collection-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 22px; }
+.collection-banner { position: relative; display: block; min-height: 250px; border-radius: var(--radius); overflow: hidden; background: var(--plum); color: #fff; }
+.collection-banner img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform .4s; }
+.collection-banner:hover img { transform: scale(1.04); }
+.collection-banner::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(42, 20, 52, .82), rgba(42, 20, 52, .25)); }
+.collection-banner.tone-new { background: var(--purple); }
+.collection-banner.tone-clearance { background: #8a3f22; }
+.collection-banner.tone-clearance::after { background: linear-gradient(90deg, rgba(110, 45, 20, .85), rgba(110, 45, 20, .25)); }
+.collection-text { position: relative; z-index: 1; display: grid; justify-items: start; gap: 8px; padding: 30px 28px; max-width: 300px; }
+.collection-text .eyebrow { color: #f1dfa8; }
+.collection-text strong { font: 600 32px/1.1 var(--serif); }
+.collection-text > span:not(.eyebrow):not(.btn) { font-size: 14px; opacity: .92; }
+.collection-text .btn-small { margin-top: 6px; background: #fff; color: var(--plum); }
+@media (max-width: 600px) {
+  .age-strip { justify-content: flex-start; gap: 16px; }
+  .age-img { width: 92px; height: 92px; }
+  .collection-banner { min-height: 200px; }
+  .collection-text strong { font-size: 27px; }
+}
+.banner-sub { margin: 8px 0 0; color: var(--muted); }
+.inv-link { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+@media print { .inv-link { text-decoration: none; } }

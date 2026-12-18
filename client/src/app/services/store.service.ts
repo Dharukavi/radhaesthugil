@@ -5,6 +5,7 @@ import { DigiProduct, OrderRequest, OrderResponse, PackageDimensions, PaymentMet
 import { ShippingSpeed, availableSpeeds, calculatePerKgShipping, calculateWeightShippingFee, orderWeight } from '../utils/shipping';
 
 import { ShopCategory, buildCategories, categoryLink, categoryTrail } from '../utils/categories';
+import { AGE_RANGES, COLLECTIONS, CollectionKey, isClearance, newArrivalIds, productAgeKeys } from '../utils/collections';
 
 export type { ShopCategory } from '../utils/categories';
 
@@ -99,6 +100,63 @@ export class StoreService {
   /** Category tree in the seller's order (parents before their subcategories), with product counts. */
   readonly categories = computed<ShopCategory[]>(() => buildCategories(this.data()?.categories, this.products()));
   readonly topCategories = computed(() => this.categories().filter(c => !c.parent));
+
+  /** New arrivals (products come from DigiSmartShoppe newest first). */
+  readonly newArrivalIds = computed(() => newArrivalIds(this.products()));
+  /** Whether a product belongs to a collection (Offers, New arrivals, Clearance). */
+  inCollection(p: DigiProduct, key: CollectionKey | string): boolean {
+    if (key === 'offers') return discountPercent(p) > 0;
+    if (key === 'new') return this.newArrivalIds().has(p._id);
+    if (key === 'clearance') return isClearance(p);
+    return true;
+  }
+  /** Collections with their products, for the home banners and shop links. */
+  readonly collections = computed(() =>
+    COLLECTIONS.map(c => ({ ...c, products: this.products().filter(p => this.inCollection(p, c.key)) })),
+  );
+  /** Baby age ranges that have products, with a photo for each. */
+  readonly ageRanges = computed(() =>
+    AGE_RANGES.map(r => {
+      const products = this.products().filter(p => productAgeKeys(p).includes(r.key));
+      return { ...r, count: products.length, image: products.find(p => p.images?.length)?.images[0].url ?? '' };
+    }).filter(r => r.count > 0),
+  );
+  /** Label shown on a product card: Clearance, then New (the discount badge is separate). */
+  productLabel(p: DigiProduct): string {
+    if (isClearance(p)) return 'Clearance';
+    if (this.newArrivalIds().has(p._id)) return 'New';
+    return '';
+  }
+
+  /**
+   * Collapsible category lists (header panel and shop sidebar): subcategories stay
+   * hidden until their parent is opened. Shared, so both lists stay in step.
+   */
+  readonly expandedCategories = signal<ReadonlySet<string>>(new Set());
+  /** Ids of categories that have subcategories. */
+  readonly parentCategoryIds = computed(() => new Set(this.categories().map(c => c.parent).filter((id): id is string => !!id)));
+  /** Categories to list: top level, plus subcategories whose parents are all opened. */
+  readonly visibleCategories = computed(() => {
+    const byId = new Map(this.categories().map(c => [c._id, c]));
+    const open = this.expandedCategories();
+    return this.categories().filter(c => {
+      for (let p = c.parent ? byId.get(c.parent) : undefined; p; p = p.parent ? byId.get(p.parent) : undefined) if (!open.has(p._id)) return false;
+      return true;
+    });
+  });
+  hasSubcategories(id: string): boolean { return this.parentCategoryIds().has(id); }
+  isCategoryOpen(id: string): boolean { return this.expandedCategories().has(id); }
+  toggleCategory(id: string): void {
+    const next = new Set(this.expandedCategories());
+    if (next.has(id)) next.delete(id); else next.add(id);
+    this.expandedCategories.set(next);
+  }
+  /** Opens a category and its parents, so it and its subcategories show in the lists. */
+  revealCategory(id: string | undefined): void {
+    const parents = this.categoryTrail(id).map(c => c._id);
+    if (parents.every(p => this.expandedCategories().has(p))) return;
+    this.expandedCategories.set(new Set([...this.expandedCategories(), ...parents]));
+  }
 
   /** Clean link for a category page, e.g. ['/shop', 'c', 'kids-diaper', 'reusable-cotton-diaper']. */
   categoryLink(id: string | undefined): string[] {

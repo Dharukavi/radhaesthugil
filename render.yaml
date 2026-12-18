@@ -39,3 +39,5 @@ services:
         sync: false
       - key: GOOGLE_PLACE_ID
         sync: false
+      - key: GOOGLE_PLACE_QUERY
+        value: Radhe’s Thugil, Kumbakonam

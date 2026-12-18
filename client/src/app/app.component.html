@@ -52,11 +52,17 @@
   </header>
   <nav class="cat-panel-list" aria-label="Categories">
     <a routerLink="/shop" [queryParams]="{}" (click)="categoriesOpen.set(false)"><span class="cat-thumb all" aria-hidden="true">✿</span><span>All products</span><small>{{ store.products().length }}</small></a>
-    @for (c of store.categories(); track c._id) {
-      <a [routerLink]="store.categoryLink(c._id)" (click)="categoriesOpen.set(false)" [class.sub]="c.depth > 0" [style.padding-left.px]="c.depth ? 16 + c.depth * 18 : null">
-        <span class="cat-thumb">@if (c.image) { <img [src]="thumb(c.image)" alt="" loading="lazy" width="44" height="44" /> }</span>
-        <span>{{ c.name }}</span><small>{{ c.count }}</small>
-      </a>
+    @for (c of store.visibleCategories(); track c._id) {
+      <div class="cat-row" [style.padding-left.px]="c.depth ? c.depth * 18 : null">
+        <a [routerLink]="store.categoryLink(c._id)" (click)="categoriesOpen.set(false)" [class.sub]="c.depth > 0">
+          <span class="cat-thumb">@if (c.image) { <img [src]="thumb(c.image)" alt="" loading="lazy" width="44" height="44" /> }</span>
+          <span>{{ c.name }}</span><small>{{ c.count }}</small>
+        </a>
+        @if (store.hasSubcategories(c._id)) {
+          <button type="button" class="cat-toggle" [class.open]="store.isCategoryOpen(c._id)" (click)="store.toggleCategory(c._id)"
+            [attr.aria-expanded]="store.isCategoryOpen(c._id)" [attr.aria-label]="(store.isCategoryOpen(c._id) ? 'Hide ' : 'Show ') + c.name + ' subcategories'"><span aria-hidden="true">›</span></button>
+        }
+      </div>
     }
   </nav>
 </aside>

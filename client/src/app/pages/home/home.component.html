@@ -33,6 +33,22 @@
   </div>
 </div>
 
+@if (ages().length) {
+  <section class="section age-section" aria-labelledby="age-title">
+    <div class="wrap">
+      <h2 class="section-title" id="age-title">Shop by age</h2>
+      <div class="age-strip">
+        @for (r of ages(); track r.key) {
+          <a class="age-tile" routerLink="/shop" [queryParams]="{ age: r.key }">
+            <span class="age-img">@if (r.image) { <img [src]="r.image" [alt]="r.label" loading="lazy" width="240" height="240" /> } @else { <b aria-hidden="true">✿</b> }</span>
+            <span class="age-name">{{ r.short }}</span>
+          </a>
+        }
+      </div>
+    </div>
+  </section>
+}
+
 @if (categories().length) {
   <section class="section">
     <div class="wrap">
@@ -51,6 +67,24 @@
           <span class="btn btn-small">Shop now</span>
         </a>
       </div>
+    </div>
+  </section>
+}
+
+@if (collectionBanners().length) {
+  <section class="section collection-section" aria-label="Offers and collections">
+    <div class="wrap collection-grid">
+      @for (c of collectionBanners(); track c.key) {
+        <a class="collection-banner" [class]="'collection-banner tone-' + c.key" routerLink="/shop" [queryParams]="{ collection: c.key }">
+          @if (c.image) { <img [src]="c.image" alt="" loading="lazy" width="700" height="520" /> }
+          <span class="collection-text">
+            <span class="eyebrow">{{ c.eyebrow }}</span>
+            <strong>{{ c.title }}</strong>
+            <span>{{ c.text }}</span>
+            <span class="btn btn-small">Shop {{ c.title.toLowerCase() }}</span>
+          </span>
+        </a>
+      }
     </div>
   </section>
 }
@@ -113,8 +147,8 @@
   <section class="section reviews">
     <div class="wrap">
       <h2 class="section-title light">Our happy customers</h2>
-      @if (google()?.enabled && google()!.rating) {
-        <p class="reviews-score"><span class="stars" aria-hidden="true">{{ stars(google()!.rating!) }}</span> {{ google()!.rating }} out of 5 from {{ google()!.total }} Google reviews</p>
+      @if (score(); as s) {
+        <p class="reviews-score"><span class="stars" aria-hidden="true">{{ stars(s.rating) }}</span> {{ s.rating.toFixed(1) }} out of 5 from {{ s.total }} Google {{ s.total === 1 ? 'review' : 'reviews' }}</p>
       }
       @if (reviews().length) {
         <div class="review-grid">
@@ -127,12 +161,11 @@
           }
         </div>
       } @else {
-        <p class="reviews-empty">See what parents say about Radhe’s Thugil on Google, or share your own experience.</p>
+        <p class="reviews-empty">Bought from us? We’d love to hear about your experience.</p>
       }
-      @if (googleProfileUrl) {
+      @if (googleWriteReviewUrl || googleProfileUrl) {
         <div class="reviews-actions">
-          <a class="btn btn-light" [href]="reviewsUrl()" target="_blank" rel="noopener">Read our Google reviews</a>
-          <a class="btn btn-outline-light" [href]="googleProfileUrl" target="_blank" rel="noopener">Write a review</a>
+          <a class="btn btn-light" [href]="googleWriteReviewUrl || googleProfileUrl" target="_blank" rel="noopener">Write a review</a>
         </div>
       }
     </div>

@@ -13,8 +13,11 @@ import { StoreService, discountPercent, inStock, sized, variesInPrice } from '..
       <a class="pc-media" [routerLink]="['/product', p._id]" [attr.aria-label]="p.name">
         <img [src]="image()" [alt]="p.images[0]?.alt || p.name" loading="lazy" width="600" height="720" />
         @if (hoverImage()) { <img class="pc-alt" [src]="hoverImage()" alt="" loading="lazy" width="600" height="720" /> }
-        @if (!available()) { <span class="badge badge-muted">Sold out</span> }
-        @else if (discount()) { <span class="badge">-{{ discount() }}%</span> }
+        <span class="badges">
+          @if (!available()) { <span class="badge badge-muted">Sold out</span> }
+          @else if (discount()) { <span class="badge">-{{ discount() }}%</span> }
+          @if (label(); as l) { <span class="badge" [class.badge-new]="l === 'New'" [class.badge-clear]="l === 'Clearance'">{{ l }}</span> }
+        </span>
       </a>
       <div class="pc-body">
         @if (p.category?.name) { <span class="pc-cat">{{ p.category?.name }}</span> }
@@ -37,4 +40,5 @@ export class ProductCardComponent {
   readonly discount = computed(() => discountPercent(this.product()));
   readonly available = computed(() => inStock(this.product()));
   readonly from = computed(() => variesInPrice(this.product()));
+  readonly label = computed(() => this.store.productLabel(this.product()));
 }

@@ -6,6 +6,7 @@ import { ActivatedRoute, Params, Router, RouterLink } from '@angular/router';
 import { ProductCardComponent } from '../../components/product-card/product-card.component';
 import { CategoryAttribute, DigiProduct } from '../../models';
 import { StoreService, discountPercent, inStock, sized } from '../../services/store.service';
+import { AGE_RANGES, COLLECTIONS, productAgeKeys } from '../../utils/collections';
 import { MAX_CATEGORY_DEPTH, ShopCategory, categoryFromSegments, filterAttributes, productAttributeValues, subtreeIds } from '../../utils/categories';
 
 type Sort = 'new' | 'price-asc' | 'price-desc' | 'offer';
@@ -16,7 +17,7 @@ interface FilterGroup {
   param: string;
   label: string;
   unit: string;
-  values: { value: string; count: number; selected: boolean }[];
+  values: { value: string; label: string; count: number; selected: boolean }[];
 }
 
 const SITE = 'Radhe’s Thugil';
@@ -58,6 +59,13 @@ export class ShopComponent {
   readonly query = computed(() => this.params().get('q') ?? '');
   readonly sort = computed(() => (this.params().get('sort') as Sort) || 'new');
   readonly inStockOnly = computed(() => this.params().get('stock') === '1');
+  /** Offers, New arrivals or Clearance (?collection=offers). */
+  readonly collection = computed(() => COLLECTIONS.find(c => c.key === this.params().get('collection')));
+  /** Collections with their product counts in the current category. */
+  readonly collectionLinks = computed(() => {
+    const base = this.scopedWithoutCollection();
+    return COLLECTIONS.map(c => ({ ...c, count: base.filter(p => this.store.inCollection(p, c.key)).length })).filter(c => c.count > 0 || this.collection()?.key === c.key);
+  });
 
   /** The category in the URL path; an unknown path shows all products (as in DigiSmartShoppe). */
   readonly activeCategory = computed<ShopCategory | undefined>(() =>
@@ -75,12 +83,19 @@ export class ShopComponent {
 
   readonly title = computed(() => {
     const c = this.activeCategory();
+    const k = this.collection();
+    if (k && !this.query()) return c ? `${k.title}: ${c.name}` : k.title;
     if (this.query()) return c ? `“${this.query()}” in ${c.name}` : `Results for “${this.query()}”`;
     return c?.name ?? 'Shop all';
   });
 
-  /** Products in the category (and its subcategories), matching the search and stock filter. */
+  /** Products in the category (and its subcategories), matching the search, stock filter and collection. */
   private readonly scoped = computed(() => {
+    const k = this.collection();
+    return k ? this.scopedWithoutCollection().filter(p => this.store.inCollection(p, k.key)) : this.scopedWithoutCollection();
+  });
+
+  private readonly scopedWithoutCollection = computed(() => {
     const c = this.activeCategory();
     const ids = c ? subtreeIds(this.store.categories(), c._id) : null;
     const q = this.query().toLowerCase();
@@ -98,7 +113,7 @@ export class ShopComponent {
   readonly selected = computed(() => {
     const map = new Map<string, string[]>();
     for (const key of this.params().keys) {
-      if (key === 'brand' || key.startsWith('f.')) map.set(key, this.params().getAll(key).filter(Boolean));
+      if (key === 'brand' || key === 'age' || key.startsWith('f.')) map.set(key, this.params().getAll(key).filter(Boolean));
     }
     return map;
   });
@@ -106,7 +121,7 @@ export class ShopComponent {
   readonly groups = computed<FilterGroup[]>(() => {
     const scoped = this.scoped();
     const groups: FilterGroup[] = [];
-    const build = (param: string, label: string, unit: string, valuesOf: (p: DigiProduct) => string[], known: string[]) => {
+    const build = (param: string, label: string, unit: string, valuesOf: (p: DigiProduct) => string[], known: string[], display?: (value: string) => string) => {
       // Counts in a group ignore that group's own choices, so several values can be ticked.
       const base = scoped.filter(p => this.matches(p, param));
       const chosen = (this.selected().get(param) ?? []).map(norm);
@@ -119,11 +134,12 @@ export class ShopComponent {
       }
       const values = [...counts.entries()]
         .filter(([key, v]) => v.count > 0 || chosen.includes(key))
-        .map(([key, v]) => ({ value: v.value, count: v.count, selected: chosen.includes(key) }));
+        .map(([key, v]) => ({ value: v.value, label: display ? display(v.value) : v.value, count: v.count, selected: chosen.includes(key) }));
       // A group whose only value covers every product doesn't narrow anything: hide it.
       if (!values.length || (values.length === 1 && !values[0].selected && values[0].count === base.length)) return;
       groups.push({ param, label, unit, values });
     };
+    build('age', 'Baby’s age', '', productAgeKeys, AGE_RANGES.map(r => r.key), ageLabel);
     build('brand', 'Brand', '', p => (p.brand?.trim() ? [p.brand] : []), []);
     for (const a of this.attributes()) build('f.' + a.key, a.label, a.unit ?? '', p => productAttributeValues(p, a), a.values ?? []);
     return groups;
@@ -131,8 +147,12 @@ export class ShopComponent {
 
   /** Active filters as removable chips, e.g. "Fabric: Silk". */
   readonly chips = computed(() => {
-    const labels = new Map<string, string>([['brand', 'Brand'], ...this.attributes().map(a => ['f.' + a.key, a.label] as [string, string])]);
-    return [...this.selected().entries()].flatMap(([param, values]) => values.map(value => ({ param, value, label: `${labels.get(param) ?? param.replace(/^f\./, '')}: ${value}` })));
+    const labels = new Map<string, string>([['brand', 'Brand'], ['age', 'Age'], ...this.attributes().map(a => ['f.' + a.key, a.label] as [string, string])]);
+    const k = this.collection();
+    return [
+      ...(k ? [{ param: 'collection', value: k.key, label: k.title }] : []),
+      ...[...this.selected().entries()].flatMap(([param, values]) => values.map(value => ({ param, value, label: `${labels.get(param) ?? param.replace(/^f\./, '')}: ${param === 'age' ? ageLabel(value) : value}` }))),
+    ];
   });
 
   readonly results = computed(() => {
@@ -141,7 +161,7 @@ export class ShopComponent {
       case 'price-asc': list = [...list].sort((a, b) => a.price - b.price); break;
       case 'price-desc': list = [...list].sort((a, b) => b.price - a.price); break;
       case 'offer': list = list.filter(p => discountPercent(p) > 0).sort((a, b) => discountPercent(b) - discountPercent(a)); break;
-      default: list = [...list].reverse();
+      default: break; // DigiSmartShoppe lists products newest first
     }
     return list;
   });
@@ -160,10 +180,17 @@ export class ShopComponent {
       });
     });
 
+    // Keep the open category visible in the collapsible lists (its parents opened).
+    effect(() => {
+      const id = this.activeCategory()?._id;
+      untracked(() => this.store.revealCategory(id));
+    });
+
     // Page title and description from the category's SEO fields.
     effect(() => {
       const c = this.activeCategory();
-      const title = c ? `${c.seo?.metaTitle?.trim() || c.name} | ${SITE}` : this.query() ? `Search | ${SITE}` : `Shop | ${SITE}`;
+      const k = this.collection();
+      const title = c ? `${c.seo?.metaTitle?.trim() || c.name} | ${SITE}` : this.query() ? `Search | ${SITE}` : k ? `${k.title} | ${SITE}` : `Shop | ${SITE}`;
       const description = c ? c.seo?.metaDescription?.trim() || this.shortDescription() || `${c.name} from ${SITE}.` : DEFAULT_DESCRIPTION;
       untracked(() => {
         this.titleService.setTitle(title);
@@ -182,7 +209,7 @@ export class ShopComponent {
     const params: Params = {};
     for (const key of this.params().keys) {
       if (key === 'category') continue;
-      if (key === 'q' || key === 'sort' || key === 'stock' || keep.has(key)) params[key] = this.params().getAll(key);
+      if (key === 'q' || key === 'sort' || key === 'stock' || key === 'age' || key === 'collection' || keep.has(key)) params[key] = this.params().getAll(key);
     }
     return params;
   }
@@ -190,6 +217,7 @@ export class ShopComponent {
   categoryLink(id: string | undefined): string[] { return this.store.categoryLink(id); }
 
   toggle(param: string, value: string): void {
+    if (param === 'collection') { this.set({ collection: null }); return; }
     const current = this.selected().get(param) ?? [];
     const next = current.some(v => norm(v) === norm(value)) ? current.filter(v => norm(v) !== norm(value)) : [...current, value];
     this.set({ [param]: next.length ? next : null });
@@ -220,6 +248,7 @@ export class ShopComponent {
       const wanted = values.map(norm);
       let have: string[];
       if (param === 'brand') have = p.brand?.trim() ? [p.brand] : [];
+      else if (param === 'age') have = productAgeKeys(p);
       else {
         const key = param.slice(2);
         const a = this.attributes().find(x => x.key === key);
@@ -235,6 +264,10 @@ export class ShopComponent {
     for (const key of this.params().keys) params[key] = this.params().getAll(key);
     return params;
   }
+}
+
+function ageLabel(key: string): string {
+  return AGE_RANGES.find(r => r.key === key.toLowerCase())?.label ?? key;
 }
 
 function searchText(p: DigiProduct): string {

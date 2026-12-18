@@ -25,7 +25,7 @@
               @for (line of invoice.billFrom.lines; track $index) { <p>{{ line }}</p> }
               <p class="gap">{{ registrationLabel() }} : {{ registrationNumber() }}</p>
               <p>EMAIL : <a [href]="'mailto:' + email()">{{ email() }}</a></p>
-              <p>MOBILE NO : {{ mobile() }}</p>
+              <p>MOBILE NO : <a class="inv-link" [href]="whatsappLink(mobile())" target="_blank" rel="noopener" title="Chat on WhatsApp">{{ mobile() }}</a></p>
             </div>
           </div>
           <div class="inv-to">
@@ -95,8 +95,8 @@
               @if (customerQr()) { <figure><img [src]="customerQr()" alt="QR code to send your review on WhatsApp" width="120" height="120" /><figcaption>CUSTOMER REVIEW</figcaption></figure> }
             </div>
           }
-          <p>CONTACT : FOLLOW US ON INSTAGRAM &#64;{{ invoice.instagramHandle }}</p>
-          <p>WHATSAPP : {{ whatsappNumber() }}</p>
+          <p>CONTACT : FOLLOW US ON INSTAGRAM <a class="inv-link" [href]="instagramUrl" target="_blank" rel="noopener">&#64;{{ invoice.instagramHandle }}</a></p>
+          <p>WHATSAPP : <a class="inv-link" [href]="whatsappLink(whatsappNumber())" target="_blank" rel="noopener" title="Chat on WhatsApp">{{ whatsappNumber() }}</a></p>
         </footer>
       </article>
 

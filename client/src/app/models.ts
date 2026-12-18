@@ -95,6 +95,9 @@ export interface ProductFulfillment {
 }
 
 export interface DigiProduct {
+  /** Seller's search keywords ("clearance" puts a product in the Clearance collection). */
+  searchKeywords?: string[];
+  isFeatured?: boolean;
   _id: string;
   name: string;
   description: string;

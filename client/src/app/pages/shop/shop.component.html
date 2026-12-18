@@ -11,6 +11,7 @@
       } @else { <span aria-current="page">Shop</span> }
     </nav>
     <h1>{{ title() }}</h1>
+    @if (collection() && !activeCategory()) { <p class="banner-sub">{{ collection()!.text }}</p> }
   </div>
 </section>
 
@@ -55,16 +56,31 @@
       <div class="filter-block">
         <h3>Categories</h3>
         <a class="filter-link" [class.active]="!activeCategory()" routerLink="/shop" [queryParams]="categoryParams(undefined)" (click)="filtersOpen.set(false)">All products <span>{{ store.products().length }}</span></a>
-        @for (c of store.categories(); track c._id) {
-          <a class="filter-link" [class.active]="activeCategory()?._id === c._id" [style.padding-left.px]="12 + c.depth * 14" [routerLink]="categoryLink(c._id)" [queryParams]="categoryParams(c._id)" (click)="filtersOpen.set(false)">{{ c.name }} <span>{{ c.count }}</span></a>
+        @for (c of store.visibleCategories(); track c._id) {
+          <div class="cat-row" [style.padding-left.px]="c.depth * 14">
+            <a class="filter-link" [class.active]="activeCategory()?._id === c._id" [routerLink]="categoryLink(c._id)" [queryParams]="categoryParams(c._id)" (click)="filtersOpen.set(false)">{{ c.name }} <span>{{ c.count }}</span></a>
+            @if (store.hasSubcategories(c._id)) {
+              <button type="button" class="cat-toggle" [class.open]="store.isCategoryOpen(c._id)" (click)="store.toggleCategory(c._id)"
+                [attr.aria-expanded]="store.isCategoryOpen(c._id)" [attr.aria-label]="(store.isCategoryOpen(c._id) ? 'Hide ' : 'Show ') + c.name + ' subcategories'"><span aria-hidden="true">›</span></button>
+            }
+          </div>
         }
       </div>
+
+      @if (collectionLinks().length) {
+        <div class="filter-block">
+          <h3>Collections</h3>
+          @for (k of collectionLinks(); track k.key) {
+            <button type="button" class="filter-link" [class.active]="collection()?.key === k.key" (click)="set({ collection: collection()?.key === k.key ? null : k.key }); filtersOpen.set(false)">{{ k.title }} <span>{{ k.count }}</span></button>
+          }
+        </div>
+      }
 
       @for (g of groups(); track g.param) {
         <fieldset class="filter-block filter-group">
           <legend>{{ g.label }}</legend>
           @for (v of g.values; track v.value) {
-            <label class="check"><input type="checkbox" [checked]="v.selected" (change)="toggle(g.param, v.value)" /> {{ v.value }}{{ g.unit ? ' ' + g.unit : '' }} <span class="filter-count">{{ v.count }}</span></label>
+            <label class="check"><input type="checkbox" [checked]="v.selected" (change)="toggle(g.param, v.value)" /> {{ v.label }}{{ g.unit ? ' ' + g.unit : '' }} <span class="filter-count">{{ v.count }}</span></label>
           }
         </fieldset>
       }

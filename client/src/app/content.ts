@@ -18,16 +18,23 @@ export const promises = [
   { icon: '✉', title: 'Easy WhatsApp orders', text: 'Chat with us to confirm sizes and delivery' },
 ];
 
-/** Google Business Profile: "Our happy customers" links here to read and write reviews. */
-export const googleProfileUrl = 'https://share.google/sapvklfVZ4jt5OSkw';
+/** Google Business Profile: "Read our Google reviews" in "Our happy customers" opens it. */
+export const googleProfileUrl = 'https://share.google/XPs7jBZd9IrJsoCH0';
+/** Google "write a review" link: the "Write a review" button and the receipt's Google QR code. */
+export const googleWriteReviewUrl = 'https://share.google/CW9ZfdqEJFXCRkO4s';
 
 /**
  * Reviews to show in "Our happy customers" when live Google reviews aren't set up
- * (GOOGLE_PLACES_API_KEY and GOOGLE_PLACE_ID on the server). Copy real reviews from
+ * (GOOGLE_PLACES_API_KEY on the server). Copy real reviews from
  * your Google profile, for example:
  *   { name: 'Priya', place: 'Google review', text: 'So soft on my baby’s skin…' },
  */
-export const reviews: { name: string; place: string; text: string; rating?: number }[] = [];
+export const reviews: { name: string; place: string; text: string; rating?: number }[] = [
+  { name: 'Manoj Kumar', place: 'Google review', rating: 5, text: 'The dress is superb! The size (fit) is perfect, and the color is also very beautiful. Thank you for the quick delivery. I will definitely order again.' },
+  { name: 'Bhagya', place: 'Google review', rating: 5, text: 'Very happy with the purchase! Beautiful baby dresses with excellent quality and lovely designs. Every dress is so cute and comfortable for my baby. The collection is amazing, prices are reasonable, and the customer service is very good. Highly recommended for all parents looking for cute outfits for their little ones! ❤️' },
+];
+/** Google rating shown above these reviews (live figures replace it when the Places API key is set). */
+export const googleRating = { rating: 5.0, total: 2 };
 
 /** Placeholder policy wording: please review and replace with the store's own terms. */
 export const policies = [
@@ -66,11 +73,10 @@ export const invoice = {
   /** Invoice number printed for an order. */
   invoiceNumber: (orderNumber: string) => orderNumber.replace(/^ORD-/i, 'INV-'),
   /**
-   * Review QR codes. Replace googleReviewUrl with the store's own Google review link
-   * (Google Business Profile → Ask for reviews). Leave customerReviewUrl empty to
-   * collect the review in a WhatsApp chat with the store.
+   * Review QR codes. googleReviewUrl opens Google's "write a review" for the store.
+   * Leave customerReviewUrl empty to collect the review in a WhatsApp chat with the store.
    */
-  googleReviewUrl: 'https://share.google/sapvklfVZ4jt5OSkw',
+  googleReviewUrl: 'https://share.google/CW9ZfdqEJFXCRkO4s',
   customerReviewUrl: '',
   instagramHandle: 'radhes_thugil',
 };
