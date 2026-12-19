@@ -24,11 +24,14 @@ export class AppComponent implements OnInit {
   /** Left-hand category panel (all categories, however many there are). */
   readonly categoriesOpen = signal(false);
   readonly scrolled = signal(false);
+  /** Pages with their own WhatsApp/checkout buttons: the floating WhatsApp button hides there on phones. */
+  readonly ownActionsPage = signal(false);
   query = '';
 
   ngOnInit(): void {
     this.store.load();
     this.router.events.pipe(filter(e => e instanceof NavigationEnd)).subscribe(() => {
+      this.ownActionsPage.set(/^\/(product|cart|receipt)(\/|\?|$)/.test(this.router.url));
       this.menuOpen.set(false);
       this.searchOpen.set(false);
       this.categoriesOpen.set(false);

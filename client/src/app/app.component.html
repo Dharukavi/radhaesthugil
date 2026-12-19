@@ -106,7 +106,7 @@
 </footer>
 
 @if (whatsapp.available()) {
-  <a class="wa-float" [href]="whatsapp.generalLink()" target="_blank" rel="noopener" aria-label="Chat with us on WhatsApp">
+  <a class="wa-float" [class.wa-float-hide-mobile]="ownActionsPage()" [href]="whatsapp.generalLink()" target="_blank" rel="noopener" aria-label="Chat with us on WhatsApp">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1.3-4A8 8 0 1 1 8 18.7L4 20Z" /><path d="M9 9.5c.5 2.5 2.5 4.5 5 5l1-1.5-1.8-.8-.7.8a4 4 0 0 1-2-2l.8-.7L10.5 8.5 9 9.5Z" /></svg>
   </a>
 }

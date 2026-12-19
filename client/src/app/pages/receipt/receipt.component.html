@@ -23,7 +23,8 @@
               <h2>BILL FROM:</h2>
               <p><strong>{{ invoice.billFrom.name }}</strong></p>
               @for (line of invoice.billFrom.lines; track $index) { <p>{{ line }}</p> }
-              <p class="gap">{{ registrationLabel() }} : {{ registrationNumber() }}</p>
+              @if (invoice.billFrom.gstName) { <p class="gap">GST NAME : {{ invoice.billFrom.gstName }}</p> }
+              <p [class.gap]="!invoice.billFrom.gstName">{{ registrationLabel() }} : {{ registrationNumber() }}</p>
               <p>EMAIL : <a [href]="'mailto:' + email()">{{ email() }}</a></p>
               <p>MOBILE NO : <a class="inv-link" [href]="whatsappLink(mobile())" target="_blank" rel="noopener" title="Chat on WhatsApp">{{ mobile() }}</a></p>
             </div>
@@ -40,15 +41,13 @@
             <div><dt>ORDER DATE :</dt><dd>{{ date() }}</dd></div>
             <div><dt>INVOICE NO :</dt><dd>{{ invoiceNumber() }}</dd></div>
             <div><dt>INVOICE DATE :</dt><dd>{{ date() }}</dd></div>
-            <div><dt>ORDER STATUS :</dt><dd>{{ status() }}</dd></div>
-            <div><dt>PAYMENT:</dt><dd>{{ payment() }}</dd></div>
             @if (orderTax()?.placeOfSupply) { <div><dt>PLACE OF SUPPLY :</dt><dd>{{ orderTax()!.placeOfSupply }}</dd></div> }
           </dl>
         </div>
 
         <table class="inv-table">
           <thead>
-            <tr><th scope="col">S.NO</th><th scope="col">ITEM</th><th scope="col">HSN</th><th scope="col">RATE</th><th scope="col">QTY</th><th scope="col">AMOUNT</th></tr>
+            <tr><th scope="col">S.NO</th><th scope="col">ITEM</th><th scope="col">HSN</th><th scope="col">MRP</th><th scope="col">QTY</th><th scope="col">RATE</th><th scope="col">AMOUNT</th></tr>
           </thead>
           <tbody>
             @for (row of rows(); track row.no) {
@@ -56,28 +55,31 @@
                 <td class="c">{{ row.no }}</td>
                 <td>{{ row.item }}</td>
                 <td class="c">{{ row.hsn }}</td>
-                <td class="r">{{ money(row.rate) }}</td>
+                <td class="r">{{ money(row.mrp) }}</td>
                 <td class="c">{{ row.quantity }}</td>
+                <td class="r">{{ money(row.rate) }}</td>
                 <td class="r">{{ money(row.amount) }}</td>
               </tr>
             }
             @for (blank of blankRows(); track $index) {
-              <tr class="blank"><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+              <tr class="blank"><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
             }
           </tbody>
           <tfoot>
             <tr>
               <td colspan="4" class="inv-note">
-                @if (orderTax(); as tax) {
-                  <small>{{ tax.pricesIncludeTax ? 'Prices include ' + tax.label + '. ' : '' }}Rate and amount are MRP before {{ tax.label }}; discount is the saving on MRP.{{ tax.shipping.amount ? ' Shipping is taxed at the order’s highest rate.' : '' }}</small>
-                } @else if (invoice.pricesIncludeGst) { <small>Prices include GST. Rate and amount are MRP before GST; discount is the saving on MRP.</small> }
+                <small>MRP is the actual price and rate is the selling price; discount is the saving on MRP.
+                  @if (taxIncluded()) { {{ orderTax()?.label || 'GST' }} is included in the prices, as shown in the totals. } @else { {{ orderTax()?.label || 'GST' }} is added in the totals. }
+                  @if (orderTax()?.shipping?.amount) { Shipping is taxed at the order’s highest rate. }</small>
               </td>
-              <td colspan="2" class="inv-totals">
+              <td colspan="3" class="inv-totals">
                 <dl>
                   <div><dt>SUB TOTAL</dt><dd>{{ money(subTotal()) }}</dd></div>
                   <div><dt>DISCOUNT</dt><dd>{{ discount() ? '− ' : '' }}{{ money(discount()) }}</dd></div>
+                  <div><dt>COUPON DISCOUNT@if (couponCode()) { ({{ couponCode() }})}</dt><dd>{{ couponDiscount() ? '− ' : '' }}{{ money(couponDiscount()) }}</dd></div>
                   @for (row of taxRows(); track row.label) { <div><dt>{{ row.label }}</dt><dd>{{ money(row.amount) }}</dd></div> }
                   <div><dt>SHIPPING FEE</dt><dd>{{ money(shippingShown()) }}</dd></div>
+                  <div><dt>SHIPPING FEE DISCOUNT</dt><dd>{{ freeShippingDiscount() ? '− ' : '' }}{{ money(freeShippingDiscount()) }}</dd></div>
                   <div class="grand"><dt>TOTAL</dt><dd>{{ money(total()) }}</dd></div>
                 </dl>
               </td>

@@ -517,7 +517,7 @@ em { font-style: italic; color: var(--purple); }
 .inv-note { vertical-align: bottom !important; color: #666; font-weight: 400 !important; }
 .inv-totals dl { margin: 0; display: grid; gap: 2px; font-size: 14px; font-weight: 700; }
 .inv-totals dl div { display: flex; justify-content: space-between; gap: 16px; }
-.inv-totals dd { margin: 0; }
+.inv-totals dd { margin: 0; white-space: nowrap; }
 .inv-totals .grand { border-top: 1px solid #222; padding-top: 4px; margin-top: 4px; font-size: 15px; }
 .inv-thanks { margin-top: 20px; font-size: 18px; line-height: 1.5; color: #1d3b44; }
 .inv-thanks p { margin: 0; }
@@ -528,7 +528,7 @@ em { font-style: italic; color: var(--purple); }
 
 @media (max-width: 860px) {
   .invoice { padding: 12px; overflow-x: auto; }
-  .inv-table { min-width: 600px; }
+  .inv-table { min-width: 660px; }
   .inv-head { grid-template-columns: 1fr; }
   .inv-head > * + * { border-left: 0; border-top: 1px solid #222; }
   .inv-thanks { font-size: 15px; }
@@ -560,14 +560,18 @@ em { font-style: italic; color: var(--purple); }
 }
 
 @media print {
-  @page { margin: 12mm; }
+  /* Printed on A4 portrait (210 × 297 mm). */
+  @page { size: A4 portrait; margin: 12mm; }
   .site-header, .site-footer, .wa-float, .skip-link, .drawer, .drawer-scrim, .cat-panel, .cat-scrim, .receipt-actions { display: none !important; }
   .receipt-page, body { background: #fff !important; padding: 0 !important; }
   .receipt-page .wrap { width: 100%; }
   .invoice { box-shadow: none; padding: 0; max-width: none; border-radius: 0; }
   .inv-head { grid-template-columns: 1.25fr 1fr 1.15fr !important; }
   .inv-head > * + * { border-left: 1px solid #222 !important; border-top: 0 !important; }
-  .inv-thanks { font-size: 15px; }
+  .inv-thanks { font-size: 15px; margin-top: 12px; }
+  .invoice { font-size: 12px; line-height: 1.35; }
+  .inv-totals dl { font-size: 12.5px; gap: 1px; }
+  .inv-totals .grand { font-size: 14px; }
   .inv-table tr, .inv-head { break-inside: avoid; }
 }
 .inv-title { margin: 0 0 10px; text-align: center; font: 700 18px/1.2 inherit; font-family: inherit; letter-spacing: .08em; color: #1d1d1d; }
@@ -637,3 +641,52 @@ em { font-style: italic; color: var(--purple); }
 .banner-sub { margin: 8px 0 0; color: var(--muted); }
 .inv-link { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 @media print { .inv-link { text-decoration: none; } }
+
+/* Responsiveness: the shop toolbar and grid never push the page wider than the screen */
+.shop-main { min-width: 0; }
+.toolbar { flex-wrap: wrap; }
+.toolbar-actions { flex-wrap: wrap; min-width: 0; }
+.sort select { max-width: 100%; }
+@media (max-width: 380px) {
+  .toolbar-actions { width: 100%; }
+  .toolbar-actions .sort { flex: 1; min-width: 0; }
+  .toolbar-actions .sort select { width: 100%; }
+}
+
+/* Hero: keep the slide arrows clear of the text on tablets and small laptops */
+@media (min-width: 861px) and (max-width: 1400px) {
+  .slide-inner { padding-inline: 56px; }
+}
+/* Shop by age: centred when it fits, scrolls from the first item when it doesn't */
+.age-strip { justify-content: flex-start; }
+.age-strip > .age-tile:first-child { margin-left: auto; }
+.age-strip > .age-tile:last-child { margin-right: auto; }
+@media (min-width: 601px) and (max-width: 900px) {
+  .age-strip { gap: 18px; }
+  .age-img { width: 100px; height: 100px; }
+}
+
+/* Alignment pass: buttons and controls on every screen size */
+.filter-link { align-items: center; gap: 10px; }
+.filter-link span { flex: none; }
+.filters .check { min-height: 34px; align-items: center; }
+.filter-block > label.check { font: 400 15px var(--sans); letter-spacing: 0; text-transform: none; color: inherit; margin: 0; }
+.cat-row .cat-toggle { align-self: center; }
+.filter-toggle, .sort select { height: 42px; box-sizing: border-box; }
+.filter-toggle { align-items: center; padding-block: 0; }
+.sort select { padding-block: 0; }
+textarea, .field textarea { font: inherit; font-weight: 400; }
+.check input { flex: none; }
+@media (max-width: 767px) {
+  .wa-float.wa-float-hide-mobile { display: none; }
+}
+@media (max-width: 520px) {
+  .steps { gap: 8px 14px; font-size: 13px; }
+  .steps li { gap: 6px; }
+  .steps span { width: 24px; height: 24px; font-size: 12px; }
+  .form-actions { flex-direction: column-reverse; align-items: stretch; }
+  .form-actions .btn { width: 100%; justify-content: center; }
+  .form-links { justify-content: center; }
+  .contact-actions { display: grid; gap: 12px; }
+  .contact-actions .btn { width: 100%; justify-content: center; }
+}

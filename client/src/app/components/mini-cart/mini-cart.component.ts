@@ -72,10 +72,12 @@ export class MiniCartComponent {
 
   readonly lineKey = lineKey;
   readonly subtotal = this.cart.subtotal;
-  readonly freeEnabled = computed(() => !!this.store.shipping()?.enabled && !!this.store.shipping()?.freeShippingEnabled && this.store.shipping()?.method !== 'free');
-  readonly freeLeft = computed(() => (this.freeEnabled() ? Math.max(0, this.store.shipping()!.freeShippingThreshold - this.subtotal()) : 0));
+  /** The country's free delivery amount; the state is chosen at checkout. */
+  private readonly freeThreshold = computed(() => this.store.freeShippingThreshold(''));
+  readonly freeEnabled = computed(() => !!this.store.shipping()?.enabled && this.freeThreshold() !== null && this.store.shipping()?.method !== 'free');
+  readonly freeLeft = computed(() => (this.freeEnabled() ? Math.max(0, (this.freeThreshold() ?? 0) - this.subtotal()) : 0));
   readonly freeProgress = computed(() => {
-    const t = this.store.shipping()?.freeShippingThreshold ?? 0;
+    const t = this.freeThreshold() ?? 0;
     return t > 0 ? Math.min(100, (this.subtotal() / t) * 100) : 100;
   });
 

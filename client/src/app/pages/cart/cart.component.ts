@@ -118,8 +118,9 @@ export class CartComponent implements OnInit {
   });
   readonly freeLeft = computed(() => {
     const s = this.store.shipping();
-    if (!s?.enabled || !s.freeShippingEnabled || s.method === 'free') return 0;
-    return Math.max(0, s.freeShippingThreshold - this.subtotal());
+    const threshold = this.store.freeShippingThreshold(this.formValue().state);
+    if (!s?.enabled || threshold === null || s.method === 'free') return 0;
+    return Math.max(0, threshold - this.subtotal());
   });
 
   readonly orderMessage = computed(() => {

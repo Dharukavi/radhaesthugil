@@ -212,6 +212,8 @@ export interface ShippingSettings {
   stateRegions?: string[] | null;
   freeShippingEnabled: boolean;
   freeShippingThreshold: number;
+  /** Free shipping for the shopper's country, by state (newer DigiSmartShoppe). */
+  freeShipping?: import('./utils/free-shipping').FreeShippingRule | null;
 }
 
 export interface CartLine {
@@ -302,6 +304,11 @@ export interface Receipt {
     items: { name: string; size: string; productOptions: OptionValue[]; quantity: number; price: number; subtotal: number; image: string; isPreOrder: boolean; tax?: ItemTax }[];
     subtotal: number;
     shippingFee: number;
+    /** Coupon discount on the items, and the code used. */
+    discount?: number;
+    couponCode?: string;
+    /** Delivery charge waived by free shipping; shippingFee is what was charged. */
+    freeShippingDiscount?: number;
     /** GST or VAT charged on the order (a tax invoice); absent otherwise. */
     tax?: OrderTax;
     total: number;

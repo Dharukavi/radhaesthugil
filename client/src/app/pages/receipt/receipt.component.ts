@@ -4,20 +4,22 @@ import { RouterLink } from '@angular/router';
 import QRCode from 'qrcode';
 import { invoice } from '../../content';
 import { Receipt } from '../../models';
-import { StoreService, titleCase } from '../../services/store.service';
+import { StoreService } from '../../services/store.service';
 import { normalisePhone } from '../../services/whatsapp.service';
 
 interface InvoiceRow {
   no: number;
   item: string;
   hsn: string;
-  /** MRP per unit (before GST when prices include it). */
-  rate: number;
+  /** MRP per unit: the product's actual (compare-at) price. */
+  mrp: number;
   quantity: number;
-  /** rate × quantity. */
+  /** Selling price per unit. */
+  rate: number;
+  /** rate × quantity: what was charged for the line. */
   amount: number;
-  /** MRP saving on the line (before GST when prices include it). */
-  discount: number;
+  /** mrp × quantity. */
+  mrpTotal: number;
   gstRate: number;
 }
 
@@ -64,15 +66,6 @@ export class ReceiptComponent {
     const place = [a.city, a.state].filter(Boolean).join(', ');
     return [a.address, [place, a.postalCode].filter(Boolean).join(' - '), a.country].filter(Boolean).map(line => line.toUpperCase());
   });
-  readonly status = computed(() => (this.order() ? `${titleCase(this.order()!.status.replace(/[_-]/g, ' '))}.` : ''));
-  readonly payment = computed(() => {
-    const o = this.order();
-    if (!o) return '';
-    const method = o.paymentMethod === 'COD' ? 'Cash on delivery' : o.paymentMethod === 'MANUAL' ? 'Bank transfer' : o.paymentMethod;
-    const status = (o.paymentStatus ?? '').toLowerCase();
-    if (status === 'paid') return 'Paid.';
-    return `${method}${status ? ` (${titleCase(status.replace(/[_-]/g, ' '))})` : ''}.`;
-  });
 
   /**
    * Item rows from DigiSmartShoppe: HSN code and GST rate from the product's details,
@@ -87,79 +80,67 @@ export class ReceiptComponent {
       const mrp = compareAt > item.price ? compareAt : item.price;
       const extras = [item.size ? `Size ${item.size}` : '', ...chosen.map(o => o.value)].filter(Boolean);
       const name = `${item.name}${extras.length ? ` (${extras.join(', ')})` : ''}`;
-      // Tax saved on the order by DigiSmartShoppe (Settings > Tax) wins over the estimate.
-      if (item.tax) {
-        const share = item.subtotal ? item.tax.taxableValue / item.subtotal : 1;
-        const amount = round(mrp * item.quantity * share);
-        return {
-          no: index + 1,
-          item: name,
-          hsn: item.tax.hsnCode || product?.attributes?.hsnCode || invoice.defaultHsn,
-          rate: round(mrp * share),
-          quantity: item.quantity,
-          amount,
-          discount: round(amount - item.tax.taxableValue),
-          gstRate: item.tax.rate,
-        };
-      }
-      const gstRate = product?.attributes?.gstRate ?? invoice.defaultGstRate;
-      const factor = invoice.pricesIncludeGst ? 1 + gstRate / 100 : 1;
-      const amount = round((mrp * item.quantity) / factor);
+      // HSN and GST rate saved on the order by DigiSmartShoppe (Settings > Tax) win over the product's.
       return {
         no: index + 1,
         item: name,
-        hsn: product?.attributes?.hsnCode || invoice.defaultHsn,
-        rate: round(mrp / factor),
+        hsn: item.tax?.hsnCode || product?.attributes?.hsnCode || invoice.defaultHsn,
+        mrp: round(mrp),
         quantity: item.quantity,
-        amount,
-        discount: round(amount - item.subtotal / factor),
-        gstRate,
+        rate: round(item.price),
+        amount: round(item.subtotal),
+        mrpTotal: round(mrp * item.quantity),
+        gstRate: item.tax?.rate ?? product?.attributes?.gstRate ?? invoice.defaultGstRate,
       };
     }),
   );
   /** Empty rows so the table keeps the receipt's shape (at least four lines). */
   readonly blankRows = computed(() => Array.from({ length: Math.max(0, 4 - this.rows().length) }));
   /** Items at MRP. */
-  readonly subTotal = computed(() => round(this.rows().reduce((s, r) => s + r.amount, 0)));
-  /** MRP savings. */
-  readonly discount = computed(() => round(this.rows().reduce((s, r) => s + r.discount, 0)));
-  /** Taxable value: what was charged for the items, before GST. */
-  readonly taxable = computed(() => round(this.subTotal() - this.discount()));
-  /** GST on the items; with GST-inclusive prices it is the part of the price that is tax. */
+  readonly subTotal = computed(() => round(this.rows().reduce((s, r) => s + r.mrpTotal, 0)));
+  /** Charged for the items (selling price × quantity). */
+  readonly itemsTotal = computed(() => round(this.rows().reduce((s, r) => s + r.amount, 0)));
+  /** Saving on MRP. */
+  readonly discount = computed(() => round(this.subTotal() - this.itemsTotal()));
+  /** Whether the prices shown already include GST (then the GST rows are the part of the price that is tax). */
+  readonly taxIncluded = computed(() => this.orderTax()?.pricesIncludeTax ?? invoice.pricesIncludeGst);
+  /** GST on the order: saved by DigiSmartShoppe, otherwise estimated from each product's rate. */
   readonly gst = computed(() => {
     const o = this.order();
     if (!o) return 0;
     if (o.tax) return o.tax.totalTax;
-    if (invoice.pricesIncludeGst) return round(o.subtotal - this.taxable());
-    return round(this.rows().reduce((s, r) => s + ((r.amount - r.discount) * r.gstRate) / 100, 0));
+    return round(this.rows().reduce((s, r) => s + (this.taxIncluded() ? r.amount - r.amount / (1 + r.gstRate / 100) : (r.amount * r.gstRate) / 100), 0));
   });
   readonly cgst = computed(() => round(this.gst() / 2));
   readonly sgst = computed(() => round(this.gst() - this.cgst()));
   readonly total = computed(() => {
     const o = this.order();
     if (!o) return 0;
-    return o.tax || invoice.pricesIncludeGst ? o.total : round(this.taxable() + this.gst() + o.shippingFee);
+    return o.tax || this.taxIncluded() ? o.total : round(this.itemsTotal() - this.couponDiscount() + this.gst() + o.shippingFee);
   });
   /** GST or VAT saved on the order in DigiSmartShoppe (makes this a tax invoice). */
   readonly orderTax = computed(() => this.order()?.tax ?? null);
   readonly registrationLabel = computed(() => this.orderTax()?.registrationLabel || 'GSTIN');
   readonly registrationNumber = computed(() => this.orderTax()?.registrationNumber || invoice.billFrom.gstin);
-  /** Delivery as charged (before tax when the store taxes shipping and prices include tax). */
-  readonly shippingShown = computed(() => {
-    const tax = this.orderTax();
-    return tax && tax.shipping?.amount ? tax.shipping.taxableValue : this.order()?.shippingFee ?? 0;
-  });
+  /** Coupon discount on the items (DigiSmartShoppe coupons). */
+  readonly couponDiscount = computed(() => this.order()?.discount ?? 0);
+  readonly couponCode = computed(() => this.order()?.couponCode ?? '');
+  /** Delivery charge waived because the order qualified for free shipping. */
+  readonly freeShippingDiscount = computed(() => this.order()?.freeShippingDiscount ?? 0);
+  /** Delivery before free shipping, so the rows add up to the total. */
+  readonly shippingShown = computed(() => round((this.order()?.shippingFee ?? 0) + this.freeShippingDiscount()));
   /** Tax rows: CGST + SGST, IGST or VAT from the order; the store's estimate when the order has none. */
   readonly taxRows = computed<{ label: string; amount: number }[]>(() => {
     const tax = this.orderTax();
-    if (!tax) return [{ label: `CGST ${this.halfRate()}`, amount: this.cgst() }, { label: `SGST ${this.halfRate()}`, amount: this.sgst() }];
+    const incl = this.taxIncluded() ? ' (INCL.)' : '';
+    if (!tax) return [{ label: `CGST ${this.halfRate()}${incl}`, amount: this.cgst() }, { label: `SGST ${this.halfRate()}${incl}`, amount: this.sgst() }];
     const rates = [...new Set(tax.summary.filter(r => r.amount).map(r => r.rate))];
     const single = rates.length === 1 ? rates[0] : null;
     const pct = (rate: number | null) => (rate === null ? '' : ` ${rate}%`);
     if (tax.supplyType === 'export') return [{ label: `${tax.label} (export)`, amount: 0 }];
-    if (!tax.components.length) return [{ label: tax.label, amount: tax.totalTax }];
+    if (!tax.components.length) return [{ label: tax.label + incl, amount: tax.totalTax }];
     return tax.components.map(c => ({
-      label: `${c.code}${c.code === 'CGST' || c.code === 'SGST' ? pct(single === null ? null : single / 2) : pct(single)}`,
+      label: `${c.code}${c.code === 'CGST' || c.code === 'SGST' ? pct(single === null ? null : single / 2) : pct(single)}${incl}`,
       amount: c.amount,
     }));
   });

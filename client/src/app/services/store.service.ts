@@ -3,6 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { DigiProduct, OrderRequest, OrderResponse, PackageDimensions, PaymentMethod, Receipt, StorefrontData } from '../models';
 import { ShippingSpeed, availableSpeeds, calculatePerKgShipping, calculateWeightShippingFee, orderWeight } from '../utils/shipping';
+import { freeShippingSummary, freeShippingThresholdFor, storefrontFreeShipping } from '../utils/free-shipping';
 
 import { ShopCategory, buildCategories, categoryLink, categoryTrail } from '../utils/categories';
 import { AGE_RANGES, COLLECTIONS, CollectionKey, isClearance, newArrivalIds, productAgeKeys } from '../utils/collections';
@@ -83,7 +84,8 @@ export class StoreService {
     const s = this.shipping();
     if (s?.enabled && s.method === 'flat-rate' && s.fee > 0) items.push(`Flat ${this.formatPrice(s.fee)} delivery`);
     if (s?.enabled && (s.method === 'per-kg' || s.method === 'weight-based')) items.push('Delivery charged by weight');
-    if (s?.enabled && s.freeShippingEnabled && s.freeShippingThreshold > 0) items.push(`Free delivery over ${this.formatPrice(s.freeShippingThreshold)}`);
+    const free = s?.enabled && s.method !== 'free' ? this.freeShippingSummary() : '';
+    if (free) items.push(`Free delivery ${free}`);
     if (s && (!s.enabled || s.method === 'free')) items.push('Free delivery');
     items.push('Orders confirmed on WhatsApp', '100% cotton muslin', 'Gentle on delicate skin');
     if (this.city()) items.push(`Made with love in ${this.city()}`);
@@ -218,10 +220,20 @@ export class StoreService {
     return s?.stateRegions?.length ? s.stateRegions : null;
   }
 
+  /** Free shipping for the shopper's country: a threshold and per-state thresholds. */
+  readonly freeShippingRule = computed(() => storefrontFreeShipping(this.shipping()));
+  /** "over ₹999" (or "..., depending on your state") for banners and product pages. */
+  readonly freeShippingSummary = computed(() => freeShippingSummary(this.freeShippingRule(), value => this.formatPrice(value)));
+  /** Order amount from which delivery to this state is free; null when it never is. */
+  freeShippingThreshold(state?: string | null): number | null {
+    return freeShippingThresholdFor(this.freeShippingRule(), state);
+  }
+
   /** Delivery charge with DigiSmartShoppe's rules: free, flat rate, weight tiers or rate per kg by state. */
   delivery(input: DeliveryInput): DeliveryQuote {
     const s = this.shipping();
-    const free = !!s?.freeShippingEnabled && input.subtotal >= (s?.freeShippingThreshold ?? 0);
+    const threshold = this.freeShippingThreshold(input.state);
+    const free = threshold !== null && input.subtotal >= threshold;
     const quote: DeliveryQuote = { fee: 0, label: 'Free', blockingError: '', stateError: '', perKg: false, speeds: ['standard'], speed: 'standard' };
     if (!s || !s.enabled || s.method === 'free') return quote;
     const missingWeight = input.lines.some(l => !Number.isFinite(l.weightKg) || (l.weightKg ?? 0) <= 0);

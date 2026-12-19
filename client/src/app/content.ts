@@ -58,6 +58,8 @@ export const invoice = {
   billFrom: {
     name: 'RADHE’S THUGIL',
     lines: ['46, AROKIASWAMY NAGAR,', 'SRINAGAR COLONY,', 'KUMBAKONAM - 612001'],
+    /** Registered business name shown above the GSTIN. */
+    gstName: 'GVI Enterprises',
     gstin: '33DCFPG0284L1ZN',
     /** Used when DigiSmartShoppe has no business email or phone. */
     email: 'mokitharadhesj@gmail.com',

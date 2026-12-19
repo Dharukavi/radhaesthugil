@@ -196,7 +196,8 @@ export class ProductComponent {
     if (!s) return '';
     if (!s.enabled || s.method === 'free') return 'Free delivery on every order.';
     const parts = [s.method === 'flat-rate' ? `Delivery ${this.store.formatPrice(s.fee)}.` : 'Delivery is calculated by weight at checkout.'];
-    if (s.freeShippingEnabled && s.freeShippingThreshold > 0) parts.push(`Free on orders over ${this.store.formatPrice(s.freeShippingThreshold)}.`);
+    const free = this.store.freeShippingSummary();
+    if (free) parts.push(`Free on orders ${free}.`);
     return parts.join(' ');
   });
 
