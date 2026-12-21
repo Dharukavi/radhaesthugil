@@ -1,0 +1,97 @@
+<section class="track-card" [class.open]="open()" aria-labelledby="track-title">
+  <button class="track-toggle" type="button" (click)="toggle()" [attr.aria-expanded]="open()" aria-controls="track-body">
+    <span class="track-icon" aria-hidden="true">📦</span>
+    <span class="track-heading">
+      <strong id="track-title">Track your order</strong>
+      <small>Enter your order number to see where your order is.</small>
+    </span>
+    <span class="track-chevron" aria-hidden="true">{{ open() ? '−' : '+' }}</span>
+  </button>
+
+  @if (open()) {
+    <div class="track-body" id="track-body">
+      <form class="track-form" [formGroup]="form" (ngSubmit)="track()" novalidate>
+        <label class="field">
+          <span>Order number</span>
+          <input formControlName="orderNumber" placeholder="e.g. ORD-1797084678018-3073" autocomplete="off" autocapitalize="characters" spellcheck="false"
+            [attr.aria-invalid]="form.controls.orderNumber.invalid && form.controls.orderNumber.touched" />
+          @if (form.controls.orderNumber.invalid && form.controls.orderNumber.touched) { <small class="field-error">Enter the order number from your confirmation or receipt.</small> }
+        </label>
+        <label class="field">
+          <span>Phone number used at checkout</span>
+          <input formControlName="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="e.g. 98765 43210"
+            [attr.aria-invalid]="form.controls.phone.invalid && form.controls.phone.touched" />
+          @if (form.controls.phone.invalid && form.controls.phone.touched) { <small class="field-error">Enter the phone number you ordered with.</small> }
+        </label>
+        <button class="btn btn-dark" type="submit" [disabled]="loading()">{{ loading() ? 'Checking…' : 'Track order' }}</button>
+      </form>
+
+      @if (error()) { <p class="drawer-note warn" role="alert">{{ error() }}</p> }
+
+      @if (order(); as o) {
+        <div class="track-result" aria-live="polite">
+          <div class="track-summary">
+            <div>
+              <p class="eyebrow">Order {{ o.orderNumber }}</p>
+              <h3>{{ cancelled() ? 'Cancelled' : steps()[currentStep()]?.label || 'In progress' }}</h3>
+              <p>{{ statusText() }}</p>
+            </div>
+            <dl class="track-facts">
+              <div><dt>Ordered on</dt><dd>{{ date(o.createdAt) }}</dd></div>
+              @if (o.updatedAt && o.updatedAt !== o.createdAt) { <div><dt>Last update</dt><dd>{{ date(o.updatedAt) }}</dd></div> }
+              <div><dt>Payment</dt><dd>{{ paymentText() }}</dd></div>
+              <div><dt>Delivery</dt><dd>{{ o.shippingSpeed === 'express' ? 'Express' : 'Standard' }}</dd></div>
+            </dl>
+          </div>
+
+          @if (!cancelled()) {
+            <ol class="track-steps" aria-label="Order progress">
+              @for (step of steps(); track step.status) {
+                <li [class.done]="step.state === 'done'" [class.current]="step.state === 'current'" [attr.aria-current]="step.state === 'current' ? 'step' : null">
+                  <span class="dot" aria-hidden="true">{{ step.state === 'done' ? '✓' : '' }}</span>
+                  <span class="label">{{ step.label }}</span>
+                </li>
+              }
+            </ol>
+          }
+
+          <div class="track-grid">
+            <div class="track-block">
+              <h4>Items</h4>
+              <ul class="summary-items">
+                @for (item of o.items; track $index) {
+                  <li>
+                    <span class="summary-thumb">
+                      @if (item.image) { <img [src]="item.image" alt="" loading="lazy" /> } @else { <span aria-hidden="true">{{ item.name.charAt(0) }}</span> }
+                      <span class="thumb-qty">{{ item.quantity }}</span>
+                    </span>
+                    <span class="summary-name">{{ itemLabel(item) }}@if (item.isPreOrder) { <small> · Pre-order</small> }</span>
+                    <strong>{{ store.formatPrice(item.subtotal) }}</strong>
+                  </li>
+                }
+              </ul>
+              <div class="sum"><span>Subtotal</span><span>{{ store.formatPrice(o.subtotal) }}</span></div>
+              @if (o.discount) { <div class="sum"><span>Coupon{{ o.couponCode ? ' (' + o.couponCode + ')' : '' }}</span><span>− {{ store.formatPrice(o.discount) }}</span></div> }
+              <div class="sum"><span>Delivery</span><span>{{ o.shippingFee ? store.formatPrice(o.shippingFee) : 'Free' }}</span></div>
+              @if (o.tax?.totalTax) {
+                @for (c of o.tax!.components; track c.code) {
+                  <div class="sum"><span>{{ c.code }}{{ o.tax!.pricesIncludeTax ? ' (included)' : '' }}</span><span>{{ store.formatPrice(c.amount) }}</span></div>
+                }
+              }
+              <div class="sum total"><span>Total</span><span>{{ store.formatPrice(o.total) }}</span></div>
+            </div>
+            <div class="track-block">
+              <h4>Delivering to</h4>
+              <p><strong>{{ o.customer.name }}</strong><br />{{ address(o) }}</p>
+              <div class="track-actions">
+                @if (receiptPath()) { <a class="btn btn-outline" [routerLink]="receiptPath()">View &amp; print receipt</a> }
+                @if (helpLink()) { <a class="btn btn-wa" [href]="helpLink()" target="_blank" rel="noopener noreferrer">Ask about this order</a> }
+                <button class="link-btn" type="button" (click)="clear()">Track another order</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      }
+    </div>
+  }
+</section>

@@ -7,6 +7,7 @@ import { CartEntry, CartService, lineKey } from '../../services/cart.service';
 import { StoreService, sized, titleCase } from '../../services/store.service';
 import { WhatsappService } from '../../services/whatsapp.service';
 import { estimateTax } from '../../utils/tax';
+import { OrderTrackComponent } from '../../components/order-track/order-track.component';
 
 type Step = 'cart' | 'checkout' | 'done';
 type Field = 'name' | 'phone' | 'whatsapp' | 'email' | 'address' | 'city' | 'state' | 'postalCode' | 'country' | 'note';
@@ -23,7 +24,7 @@ const DETAIL_FIELDS = ['name', 'phone', 'whatsapp', 'email', 'address', 'city', 
 @Component({
   selector: 'rt-cart',
   standalone: true,
-  imports: [ReactiveFormsModule, RouterLink],
+  imports: [ReactiveFormsModule, RouterLink, OrderTrackComponent],
   templateUrl: './cart.component.html',
 })
 export class CartComponent implements OnInit {
@@ -42,6 +43,10 @@ export class CartComponent implements OnInit {
   readonly placedOrder = signal<PlacedOrder | null>(null);
   /** This site's printable receipt for the placed order, e.g. /receipt/abc. */
   readonly receiptPath = signal('');
+  /** Order number from a "?track=" link, to open order tracking pre-filled. */
+  readonly trackParam = signal('');
+  /** Order tracking is rebuilt with the new order's details once an order is placed. */
+  readonly trackKey = computed(() => this.placedOrder()?.orderNumber || this.trackParam() || 'none');
   readonly lineKey = lineKey;
   private idempotencyKey = '';
   private lastDefaultCountry = '';
@@ -151,6 +156,8 @@ export class CartComponent implements OnInit {
     this.restoreDetails();
     this.store.load(true);
     this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(q => {
+      const track = (q.get('track') ?? '').trim().toUpperCase();
+      if (/^[A-Z0-9-]{1,40}$/.test(track)) this.trackParam.set(track);
       if (this.step() === 'done') return;
       this.step.set(q.get('step') === 'checkout' && this.cart.lines().length ? 'checkout' : 'cart');
       if (this.step() === 'checkout') this.startCheckout(false);

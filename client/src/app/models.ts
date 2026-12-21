@@ -275,6 +275,35 @@ export interface OrderResponse {
   order: PlacedOrder;
 }
 
+/** An order as the shopper sees it when tracking it by order number and phone. */
+export interface TrackedOrder {
+  orderNumber: string;
+  status: 'pending' | 'confirmed' | 'processing' | 'shipped' | 'delivered' | 'cancelled' | string;
+  createdAt: string;
+  updatedAt?: string;
+  currency: string;
+  paymentMethod: PaymentMethod;
+  paymentStatus?: 'pending' | 'paid' | 'failed' | string;
+  shippingSpeed?: 'standard' | 'express';
+  customer: { name: string };
+  shippingAddress: { address: string; city: string; state: string; country: string; postalCode: string };
+  items: PlacedOrder['items'];
+  subtotal: number;
+  discount?: number;
+  couponCode?: string;
+  shippingFee: number;
+  freeShippingDiscount?: number;
+  tax?: OrderTax;
+  total: number;
+}
+
+export interface TrackOrderResponse {
+  success: boolean;
+  message?: string;
+  receiptToken?: string;
+  order?: TrackedOrder;
+}
+
 /** A receipt as DigiSmartShoppe's public receipt link returns it. */
 export interface Receipt {
   format: string;

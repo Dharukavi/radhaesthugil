@@ -63,3 +63,18 @@ export async function getDigiSmartShoppeReceipt(token: string, shopperIp?: strin
   try { body = await response.json() as Record<string, unknown>; } catch { /* non-JSON error page */ }
   return { status: response.status, body };
 }
+
+/**
+ * Looks up an order for the shopper by order number and the phone used at
+ * checkout (POST /api/storefront/:slug/orders/track). DigiSmartShoppe checks
+ * both and limits attempts, so order numbers alone reveal nothing.
+ */
+export async function trackDigiSmartShoppeOrder(lookup: { orderNumber: string; phone: string }, shopperIp?: string): Promise<DigiOrderResult> {
+  const endpoint = `${apiBaseUrl}/api/storefront/${encodeURIComponent(storeConfig.storeSlug)}/orders/track`;
+  const headers: Record<string, string> = { accept: 'application/json', 'content-type': 'application/json' };
+  if (shopperIp) headers['x-forwarded-for'] = shopperIp;
+  const response = await fetch(endpoint, { method: 'POST', headers, body: JSON.stringify(lookup), signal: AbortSignal.timeout(20000) });
+  let body: Record<string, unknown> = {};
+  try { body = await response.json() as Record<string, unknown>; } catch { /* non-JSON error page */ }
+  return { status: response.status, body };
+}

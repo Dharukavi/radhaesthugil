@@ -255,5 +255,12 @@
         </div>
       }
     }
+
+    @for (key of [trackKey()]; track key) {
+      <rt-order-track
+        [initialOrderNumber]="placedOrder()?.orderNumber || trackParam()"
+        [initialPhone]="placedOrder() ? form.controls.phone.value : ''"
+        [startOpen]="!!trackParam() && !placedOrder()" />
+    }
   </div>
 </section>

@@ -5,7 +5,7 @@ import { storeConfig } from '../config/store.js';
 import { OrderModel } from '../models/order.js';
 import { ProductModel, starterProducts } from '../models/product.js';
 import { getGoogleReviews } from '../services/google-reviews.service.js';
-import { getDigiSmartShoppeReceipt, getDigiSmartShoppeStorefront, placeDigiSmartShoppeOrder, receiptTokenPattern } from '../services/digismartshoppe.service.js';
+import { getDigiSmartShoppeReceipt, getDigiSmartShoppeStorefront, placeDigiSmartShoppeOrder, receiptTokenPattern, trackDigiSmartShoppeOrder } from '../services/digismartshoppe.service.js';
 
 export const storeRouter = Router();
 
@@ -31,6 +31,28 @@ storeRouter.post('/storefront/orders', async (request, response) => {
   } catch (error) {
     console.warn(error instanceof Error ? error.message : error);
     response.status(502).json({ success: false, message: 'We couldn’t reach the store to place your order. Please try again.' });
+  }
+});
+
+// Order tracking: the order number and the phone used at checkout, checked by DigiSmartShoppe.
+storeRouter.post('/storefront/orders/track', async (request, response) => {
+  response.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' });
+  const { orderNumber, phone } = (request.body ?? {}) as { orderNumber?: unknown; phone?: unknown };
+  if (typeof orderNumber !== 'string' || !/^[A-Za-z0-9-]{1,40}$/.test(orderNumber.trim()) || typeof phone !== 'string' || !/^[+()\d\s-]{7,30}$/.test(phone.trim())) {
+    response.status(400).json({ success: false, message: 'Enter your order number and the phone number you used at checkout.' });
+    return;
+  }
+  try {
+    const result = await trackDigiSmartShoppeOrder({ orderNumber: orderNumber.trim().toUpperCase(), phone: phone.trim() }, request.ip);
+    // Older DigiSmartShoppe versions don't have order tracking yet.
+    if (result.status === 404 && result.body['code'] !== 'ORDER_NOT_FOUND') {
+      response.status(503).json({ success: false, message: 'Order tracking is not available yet. Please contact the store.' });
+      return;
+    }
+    response.status(result.status).json(result.body);
+  } catch (error) {
+    console.warn(error instanceof Error ? error.message : error);
+    response.status(502).json({ success: false, message: 'Order tracking is not available right now. Please try again shortly.' });
   }
 });
 
