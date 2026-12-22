@@ -51,6 +51,7 @@
 
         <div class="contact-actions">
           @if (receiptPath()) { <a class="btn btn-outline" [routerLink]="receiptPath()">View &amp; print receipt</a> }
+          <a class="btn btn-outline" routerLink="/track" [queryParams]="{ order: order.orderNumber }" [state]="{ phone: form.controls.phone.value }">Track this order</a>
           <a class="btn btn-dark" routerLink="/shop">Continue shopping</a>
         </div>
       </div>
@@ -274,11 +275,5 @@
       }
     }
 
-    @for (key of [trackKey()]; track key) {
-      <rt-order-track
-        [initialOrderNumber]="placedOrder()?.orderNumber || trackParam()"
-        [initialPhone]="placedOrder() ? form.controls.phone.value : ''"
-        [startOpen]="!!trackParam() && !placedOrder()" />
-    }
   </div>
 </section>

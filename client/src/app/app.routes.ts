@@ -21,6 +21,7 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/shop/shop.component').then(m => m.ShopComponent) },
   { path: 'product/:id', title: 'Product | Radhe’s Thugil', loadComponent: () => import('./pages/product/product.component').then(m => m.ProductComponent) },
   { path: 'cart', title: 'Your cart | Radhe’s Thugil', loadComponent: () => import('./pages/cart/cart.component').then(m => m.CartComponent) },
+  { path: 'track', title: 'Track your order | Radhe’s Thugil', loadComponent: () => import('./pages/track/track.component').then(m => m.TrackComponent) },
   { path: 'about', title: 'Our story | Radhe’s Thugil', loadComponent: () => import('./pages/about/about.component').then(m => m.AboutComponent) },
   { path: 'contact', title: 'Contact | Radhe’s Thugil', loadComponent: () => import('./pages/contact/contact.component').then(m => m.ContactComponent) },
   { path: 'policies', title: 'Shipping & returns | Radhe’s Thugil', loadComponent: () => import('./pages/policies/policies.component').then(m => m.PoliciesComponent) },
