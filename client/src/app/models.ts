@@ -248,6 +248,8 @@ export interface OrderRequest {
   note?: string;
   shoppingCountry?: string;
   shippingSpeed?: 'standard' | 'express';
+  /** A coupon code the shopper applied; DigiSmartShoppe checks it again. */
+  couponCode?: string;
   /** Hidden anti-spam field; always empty for real shoppers. */
   website?: string;
 }
@@ -258,6 +260,8 @@ export interface PlacedOrder {
   currency: string;
   paymentMethod: PaymentMethod;
   subtotal: number;
+  discount?: number;
+  couponCode?: string;
   shippingFee: number;
   /** GST or VAT charged on the order; absent when the store doesn't charge tax. */
   tax?: OrderTax;
@@ -273,6 +277,25 @@ export interface OrderResponse {
   /** Private link token for the printable receipt (/receipt/:token on this site). */
   receiptToken?: string;
   order: PlacedOrder;
+}
+
+/** A coupon as DigiSmartShoppe shows it to shoppers (no limits or customer lists). */
+export interface StorefrontCoupon {
+  code: string;
+  type: 'percentage' | 'fixed';
+  value: number;
+  maxDiscount: number | null;
+  minOrderValue: number;
+  description: string;
+}
+
+export interface CouponCheckResponse {
+  success: boolean;
+  message?: string;
+  code?: string;
+  minOrderValue?: number;
+  coupon?: StorefrontCoupon;
+  discount?: number;
 }
 
 /** An order as the shopper sees it when tracking it by order number and phone. */
@@ -336,6 +359,9 @@ export interface Receipt {
     /** Coupon discount on the items, and the code used. */
     discount?: number;
     couponCode?: string;
+    /** The coupon's offer: 10 (percentage) or 100 (fixed amount off). */
+    couponType?: 'percentage' | 'fixed';
+    couponValue?: number;
     /** Delivery charge waived by free shipping; shippingFee is what was charged. */
     freeShippingDiscount?: number;
     /** GST or VAT charged on the order (a tax invoice); absent otherwise. */

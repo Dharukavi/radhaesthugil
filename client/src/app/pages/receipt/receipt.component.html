@@ -76,10 +76,14 @@
                 <dl>
                   <div><dt>SUB TOTAL</dt><dd>{{ money(subTotal()) }}</dd></div>
                   <div><dt>DISCOUNT</dt><dd>{{ discount() ? '− ' : '' }}{{ money(discount()) }}</dd></div>
-                  <div><dt>COUPON DISCOUNT@if (couponCode()) { ({{ couponCode() }})}</dt><dd>{{ couponDiscount() ? '− ' : '' }}{{ money(couponDiscount()) }}</dd></div>
+                  <div><dt>COUPON DISCOUNT@if (couponLabel()) { ({{ couponLabel() }})}</dt><dd>{{ couponDiscount() ? '− ' : '' }}{{ money(couponDiscount()) }}</dd></div>
                   @for (row of taxRows(); track row.label) { <div><dt>{{ row.label }}</dt><dd>{{ money(row.amount) }}</dd></div> }
-                  <div><dt>SHIPPING FEE</dt><dd>{{ money(shippingShown()) }}</dd></div>
-                  <div><dt>SHIPPING FEE DISCOUNT</dt><dd>{{ freeShippingDiscount() ? '− ' : '' }}{{ money(freeShippingDiscount()) }}</dd></div>
+                  @if (freeShippingDiscount()) {
+                    <!-- Free shipping: the charge that would have applied is struck out; only what was charged counts in the total. -->
+                    <div class="inv-ship-free"><dt>SHIPPING FEE</dt><dd><s [attr.aria-label]="'Was ' + money(shippingShown())">{{ money(shippingShown()) }}</s> {{ shippingCharged() ? money(shippingCharged()) : 'FREE' }}</dd></div>
+                  } @else {
+                    <div><dt>SHIPPING FEE</dt><dd>{{ money(shippingCharged()) }}</dd></div>
+                  }
                   <div class="grand"><dt>TOTAL</dt><dd>{{ money(total()) }}</dd></div>
                 </dl>
               </td>

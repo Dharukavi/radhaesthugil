@@ -2,11 +2,12 @@ import { Component, DestroyRef, OnInit, computed, effect, inject, signal, untrac
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { PaymentMethod, PlacedOrder } from '../../models';
+import { PaymentMethod, PlacedOrder, StorefrontCoupon } from '../../models';
 import { CartEntry, CartService, lineKey } from '../../services/cart.service';
 import { StoreService, sized, titleCase } from '../../services/store.service';
 import { WhatsappService } from '../../services/whatsapp.service';
 import { estimateTax } from '../../utils/tax';
+import { allocateDiscount, couponDiscount, couponLabel } from '../../utils/coupon';
 import { OrderTrackComponent } from '../../components/order-track/order-track.component';
 
 type Step = 'cart' | 'checkout' | 'done';
@@ -74,12 +75,36 @@ export class CartComponent implements OnInit {
   readonly entries = this.cart.entries;
   readonly itemCount = computed(() => this.entries().reduce((s, e) => s + e.line.quantity, 0));
   readonly subtotal = this.cart.subtotal;
+
+  // ---- Coupon code (checked against the seller's rules in DigiSmartShoppe) ----
+  readonly couponInput = signal('');
+  readonly appliedCoupon = signal<StorefrontCoupon | null>(null);
+  readonly couponError = signal('');
+  readonly couponChecking = signal(false);
+  /** The applied coupon's discount on the current cart; 0 while the cart is below its minimum order. */
+  readonly discount = computed(() => {
+    const coupon = this.appliedCoupon();
+    if (!coupon || this.subtotal() < coupon.minOrderValue) return 0;
+    return couponDiscount(coupon, this.subtotal());
+  });
+  readonly couponText = computed(() => {
+    const coupon = this.appliedCoupon();
+    return coupon ? couponLabel(coupon, amount => this.store.formatPrice(amount)) : '';
+  });
+  /** Shown when the cart drops below the applied coupon's minimum order. */
+  readonly couponMinimumNote = computed(() => {
+    const coupon = this.appliedCoupon();
+    if (!coupon || this.subtotal() >= coupon.minOrderValue) return '';
+    return `Add ${this.store.formatPrice(coupon.minOrderValue - this.subtotal())} more to use ${coupon.code}.`;
+  });
+  /** Items after the coupon: delivery thresholds and tax use this amount, as in DigiSmartShoppe. */
+  readonly discountedSubtotal = computed(() => Math.round((this.subtotal() - this.discount()) * 100) / 100);
   /** Delivery charge with DigiSmartShoppe's rules (flat, weight tiers, or rate per kg by state). */
   readonly quote = computed(() => {
     const f = this.formValue();
     return this.store.delivery({
       lines: this.entries().map(e => ({ weightKg: e.weightKg, dimensionsCm: e.dimensionsCm, quantity: e.line.quantity })),
-      subtotal: this.subtotal(),
+      subtotal: this.discountedSubtotal(),
       state: f.state ?? '',
       postalCode: f.postalCode ?? '',
       speed: f.shippingSpeed,
@@ -96,11 +121,17 @@ export class CartComponent implements OnInit {
   readonly taxEstimate = computed(() =>
     estimateTax(
       this.taxSettings(),
-      this.entries().map(e => ({ amount: e.price * e.line.quantity, rate: e.product.taxRate ?? 0 })),
+      this.taxLines(),
       this.delivery(),
       this.formValue().state ?? '',
     ),
   );
+  /** Each line's amount after its share of the coupon discount (tax is charged on that). */
+  private taxLines() {
+    const amounts = this.entries().map(e => e.price * e.line.quantity);
+    const shares = allocateDiscount(amounts, this.discount());
+    return this.entries().map((e, i) => ({ amount: Math.round((amounts[i] - shares[i]) * 100) / 100, rate: e.product.taxRate ?? 0 }));
+  }
   /** GST needs the delivery state (CGST + SGST in the store's state, IGST elsewhere). */
   readonly gstStates = computed(() => {
     const tax = this.taxSettings();
@@ -111,7 +142,7 @@ export class CartComponent implements OnInit {
   );
   readonly total = computed(() => {
     const added = this.taxEstimate()?.addedTax ?? 0;
-    return added ? Math.round((this.subtotal() + this.delivery() + added) * 100) / 100 : this.subtotal() + this.delivery();
+    return Math.round((this.discountedSubtotal() + this.delivery() + added) * 100) / 100;
   });
   readonly shippingStates = computed(() => this.store.shippingStates() ?? this.gstStates());
   readonly stateRequired = computed(() => this.quote().perKg || !!this.gstStates());
@@ -125,7 +156,7 @@ export class CartComponent implements OnInit {
     const s = this.store.shipping();
     const threshold = this.store.freeShippingThreshold(this.formValue().state);
     if (!s?.enabled || threshold === null || s.method === 'free') return 0;
-    return Math.max(0, threshold - this.subtotal());
+    return Math.max(0, threshold - this.discountedSubtotal());
   });
 
   readonly orderMessage = computed(() => {
@@ -248,6 +279,7 @@ export class CartComponent implements OnInit {
       paymentMethod: f.paymentMethod,
       note: f.note.trim(),
       shoppingCountry: this.store.country(),
+      ...(this.appliedCoupon() && this.discount() > 0 ? { couponCode: this.appliedCoupon()!.code } : {}),
       ...(this.quote().perKg ? { shippingSpeed: this.quote().speed } : {}),
       website: f.website,
     }).subscribe({
@@ -258,6 +290,7 @@ export class CartComponent implements OnInit {
         this.saveDetails();
         this.clearDraft();
         this.cart.clear();
+        this.removeCoupon();
         this.cart.drawerOpen.set(false);
         this.idempotencyKey = '';
         this.step.set('done');
@@ -272,9 +305,41 @@ export class CartComponent implements OnInit {
           ? 'Too many attempts. Please wait a few minutes and try again.'
           : err?.error?.message || 'We couldn’t place your order. Please check your connection and try again.';
         this.checkoutError.set(message);
+        // The coupon no longer applies (expired, used up, not for this phone...).
+        if (typeof code === 'string' && code.startsWith('COUPON')) this.couponError.set(message);
         if (code === 'INVENTORY_CONFLICT' || /available|stock/i.test(message)) this.store.load(true);
       },
     });
+  }
+
+  applyCoupon(): void {
+    const code = this.couponInput().replace(/\s+/g, '').toUpperCase();
+    if (this.couponChecking()) return;
+    if (!code) { this.couponError.set('Enter a coupon code.'); return; }
+    this.couponError.set('');
+    this.couponChecking.set(true);
+    const phone = this.form.controls.phone.valid ? this.form.controls.phone.value.trim() : '';
+    this.store.checkCoupon(code, this.subtotal(), phone || undefined).subscribe({
+      next: response => {
+        this.couponChecking.set(false);
+        if (!response.coupon) { this.couponError.set(response.message || 'This coupon code isn’t valid.'); return; }
+        this.appliedCoupon.set(response.coupon);
+        this.couponInput.set('');
+      },
+      error: err => {
+        this.couponChecking.set(false);
+        const reason = err?.error?.code === 'COUPON_PHONE_REQUIRED' && this.step() === 'cart'
+          ? 'This coupon is for selected customers. Proceed to checkout, enter your phone number, then apply it there.'
+          : err?.status === 429 ? 'Too many attempts. Please wait a few minutes and try again.'
+          : err?.error?.message || 'Unable to check this coupon code right now. Please try again.';
+        this.couponError.set(reason);
+      },
+    });
+  }
+
+  removeCoupon(): void {
+    this.appliedCoupon.set(null);
+    this.couponError.set('');
   }
 
   /** "0-3M · Pink · ₹150 × 2" under each item in the checkout summary. */

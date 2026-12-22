@@ -518,6 +518,7 @@ em { font-style: italic; color: var(--purple); }
 .inv-totals dl { margin: 0; display: grid; gap: 2px; font-size: 14px; font-weight: 700; }
 .inv-totals dl div { display: flex; justify-content: space-between; gap: 16px; }
 .inv-totals dd { margin: 0; white-space: nowrap; }
+.inv-ship-free s { color: var(--muted); font-weight: 500; margin-right: 6px; text-decoration-thickness: 1.5px; }
 .inv-totals .grand { border-top: 1px solid #222; padding-top: 4px; margin-top: 4px; font-size: 15px; }
 .inv-thanks { margin-top: 20px; font-size: 18px; line-height: 1.5; color: #1d3b44; }
 .inv-thanks p { margin: 0; }
@@ -558,6 +559,18 @@ em { font-style: italic; color: var(--purple); }
 @media (max-width: 860px) {
   .nav-cats { padding: 14px 0; border-bottom: 1px solid var(--line); text-align: left; font-size: 16px; }
 }
+
+/* Coupon code in the order summary */
+.coupon-box { display: flex; gap: 8px; margin: 2px 0; }
+.coupon-box input { flex: 1; min-width: 0; height: 42px; padding: 0 14px; border: 1px dashed var(--purple); border-radius: 10px; background: #fff; text-transform: uppercase; letter-spacing: .04em; }
+.coupon-box input::placeholder { text-transform: none; letter-spacing: 0; }
+.coupon-box .btn { height: 42px; padding: 0 18px; flex-shrink: 0; }
+.coupon-applied { align-items: flex-start; gap: 10px; color: var(--ink); }
+.coupon-applied > span:first-child { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; }
+.coupon-applied strong { color: var(--plum); letter-spacing: .03em; }
+.coupon-applied small { color: var(--muted); }
+.coupon-applied .link-btn { font-size: 13px; }
+.coupon-applied > span:last-child { color: var(--wa); font-weight: 600; white-space: nowrap; }
 
 /* Track your order (cart page) */
 .track-card { margin-top: 36px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--cream); overflow: hidden; }

@@ -38,6 +38,7 @@
             }
           </ul>
           <div class="sum"><span>Subtotal</span><span>{{ store.formatPrice(order.subtotal) }}</span></div>
+          @if (order.discount) { <div class="sum"><span>Coupon{{ order.couponCode ? ' (' + order.couponCode + ')' : '' }}</span><span>− {{ store.formatPrice(order.discount) }}</span></div> }
           <div class="sum"><span>Delivery</span><span>{{ order.shippingFee ? store.formatPrice(order.shippingFee) : 'Free' }}</span></div>
           @if (order.tax?.totalTax) {
             @for (c of order.tax!.components; track c.code) {
@@ -222,6 +223,23 @@
               <div class="sum"><span>Items</span><span>{{ itemCount() }}</span></div>
             }
             <div class="sum"><span>Subtotal</span><span>{{ store.formatPrice(subtotal()) }}</span></div>
+            @if (appliedCoupon(); as c) {
+              <div class="sum coupon-applied">
+                <span>Coupon <strong>{{ c.code }}</strong> <small>{{ couponText() }}</small>
+                  <button class="link-btn" type="button" (click)="removeCoupon()" [attr.aria-label]="'Remove coupon ' + c.code">Remove</button></span>
+                <span>{{ discount() ? '− ' + store.formatPrice(discount()) : store.formatPrice(0) }}</span>
+              </div>
+              @if (couponMinimumNote()) { <p class="drawer-note">{{ couponMinimumNote() }}</p> }
+            } @else {
+              <form class="coupon-box" (submit)="$event.preventDefault(); applyCoupon()" novalidate>
+                <label for="coupon-code" class="sr-only">Coupon code</label>
+                <input id="coupon-code" name="coupon" [value]="couponInput()" (input)="couponInput.set($any($event.target).value)"
+                  placeholder="Coupon code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="32"
+                  [attr.aria-invalid]="!!couponError()" [attr.aria-describedby]="couponError() ? 'coupon-error' : null" />
+                <button class="btn btn-outline" type="submit" [disabled]="couponChecking() || !couponInput().trim()">{{ couponChecking() ? 'Checking…' : 'Apply' }}</button>
+              </form>
+            }
+            @if (couponError()) { <p class="drawer-note warn" id="coupon-error" role="alert">{{ couponError() }}</p> }
             <div class="sum"><span>Delivery</span><span>{{ quote().label }}</span></div>
             @if (taxEstimate(); as tax) {
               @if (tax.totalTax) {

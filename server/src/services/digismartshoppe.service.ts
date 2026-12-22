@@ -51,6 +51,21 @@ export async function placeDigiSmartShoppeOrder(order: unknown, shopperIp?: stri
   return { status: response.status, body };
 }
 
+/**
+ * Checks a coupon code against the seller's rules in DigiSmartShoppe
+ * (POST /api/storefront/:slug/coupon): active dates, minimum order,
+ * usage limits and customers. The order is checked again when placed.
+ */
+export async function checkDigiSmartShoppeCoupon(check: { code: string; subtotal: number; phone?: string; shoppingCountry?: string }, shopperIp?: string): Promise<DigiOrderResult> {
+  const endpoint = `${apiBaseUrl}/api/storefront/${encodeURIComponent(storeConfig.storeSlug)}/coupon`;
+  const headers: Record<string, string> = { accept: 'application/json', 'content-type': 'application/json' };
+  if (shopperIp) headers['x-forwarded-for'] = shopperIp;
+  const response = await fetch(endpoint, { method: 'POST', headers, body: JSON.stringify(check), signal: AbortSignal.timeout(20000) });
+  let body: Record<string, unknown> = {};
+  try { body = await response.json() as Record<string, unknown>; } catch { /* non-JSON error page */ }
+  return { status: response.status, body };
+}
+
 /** Receipt link tokens issued by DigiSmartShoppe: order id, a dot, then a 32-character signature. */
 export const receiptTokenPattern = /^[a-f\d]{24}\.[A-Za-z0-9_-]{32}$/i;
 

@@ -5,7 +5,7 @@ import { storeConfig } from '../config/store.js';
 import { OrderModel } from '../models/order.js';
 import { ProductModel, starterProducts } from '../models/product.js';
 import { getGoogleReviews } from '../services/google-reviews.service.js';
-import { getDigiSmartShoppeReceipt, getDigiSmartShoppeStorefront, placeDigiSmartShoppeOrder, receiptTokenPattern, trackDigiSmartShoppeOrder } from '../services/digismartshoppe.service.js';
+import { getDigiSmartShoppeReceipt, getDigiSmartShoppeStorefront, placeDigiSmartShoppeOrder, receiptTokenPattern, trackDigiSmartShoppeOrder, checkDigiSmartShoppeCoupon } from '../services/digismartshoppe.service.js';
 
 export const storeRouter = Router();
 
@@ -31,6 +31,25 @@ storeRouter.post('/storefront/orders', async (request, response) => {
   } catch (error) {
     console.warn(error instanceof Error ? error.message : error);
     response.status(502).json({ success: false, message: 'We couldn’t reach the store to place your order. Please try again.' });
+  }
+});
+
+// Coupon codes: checked against the seller's coupon rules in DigiSmartShoppe.
+storeRouter.post('/storefront/coupon', async (request, response) => {
+  response.set('Cache-Control', 'no-store');
+  const { code, subtotal, phone, shoppingCountry } = (request.body ?? {}) as Record<string, unknown>;
+  if (typeof code !== 'string' || !code.trim() || code.length > 64 || typeof subtotal !== 'number' || !Number.isFinite(subtotal) || subtotal < 0
+    || (phone !== undefined && (typeof phone !== 'string' || phone.length > 30))
+    || (shoppingCountry !== undefined && (typeof shoppingCountry !== 'string' || shoppingCountry.length > 4))) {
+    response.status(400).json({ success: false, message: 'Enter a coupon code.' });
+    return;
+  }
+  try {
+    const result = await checkDigiSmartShoppeCoupon({ code: code.trim(), subtotal, ...(phone ? { phone } : {}), ...(shoppingCountry ? { shoppingCountry } : {}) }, request.ip);
+    response.status(result.status).json(result.body);
+  } catch (error) {
+    console.warn(error instanceof Error ? error.message : error);
+    response.status(502).json({ success: false, message: 'Unable to check this coupon code right now. Please try again.' });
   }
 });
 

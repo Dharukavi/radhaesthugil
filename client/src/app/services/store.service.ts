@@ -1,7 +1,7 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
-import { DigiProduct, OrderRequest, OrderResponse, PackageDimensions, PaymentMethod, Receipt, StorefrontData, TrackOrderResponse } from '../models';
+import { DigiProduct, OrderRequest, OrderResponse, PackageDimensions, PaymentMethod, Receipt, StorefrontData, TrackOrderResponse, CouponCheckResponse } from '../models';
 import { ShippingSpeed, availableSpeeds, calculatePerKgShipping, calculateWeightShippingFee, orderWeight } from '../utils/shipping';
 import { freeShippingSummary, freeShippingThresholdFor, storefrontFreeShipping } from '../utils/free-shipping';
 
@@ -194,6 +194,12 @@ export class StoreService {
   /** Places the order through DigiSmartShoppe's public checkout. */
   placeOrder(order: OrderRequest): Observable<OrderResponse> {
     return this.http.post<OrderResponse>('/api/storefront/orders', order);
+  }
+
+  /** Checks a coupon code against the seller's rules (DigiSmartShoppe). */
+  checkCoupon(code: string, subtotal: number, phone?: string): Observable<CouponCheckResponse> {
+    const country = this.country();
+    return this.http.post<CouponCheckResponse>('/api/storefront/coupon', { code, subtotal, ...(phone ? { phone } : {}), ...(country ? { shoppingCountry: country } : {}) });
   }
 
   /** Looks up an order by its number and the phone used at checkout (DigiSmartShoppe). */

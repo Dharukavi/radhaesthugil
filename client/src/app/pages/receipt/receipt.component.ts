@@ -125,10 +125,21 @@ export class ReceiptComponent {
   /** Coupon discount on the items (DigiSmartShoppe coupons). */
   readonly couponDiscount = computed(() => this.order()?.discount ?? 0);
   readonly couponCode = computed(() => this.order()?.couponCode ?? '');
+  /** "WELCOME10 · 10% OFF" (or "· ₹100 OFF"); just the code when the offer isn't known. */
+  readonly couponLabel = computed(() => {
+    const o = this.order();
+    if (!o?.couponCode) return '';
+    const value = Number(o.couponValue);
+    const offer = !o.couponType || !Number.isFinite(value) || value <= 0 ? ''
+      : o.couponType === 'percentage' ? `${value}% OFF` : `${this.money(value)} OFF`;
+    return offer ? `${o.couponCode} · ${offer}` : o.couponCode;
+  });
   /** Delivery charge waived because the order qualified for free shipping. */
   readonly freeShippingDiscount = computed(() => this.order()?.freeShippingDiscount ?? 0);
-  /** Delivery before free shipping, so the rows add up to the total. */
+  /** Delivery before free shipping, struck out on the receipt when free shipping applied. */
   readonly shippingShown = computed(() => round((this.order()?.shippingFee ?? 0) + this.freeShippingDiscount()));
+  /** Delivery actually charged (a cash on delivery charge can remain with free shipping). */
+  readonly shippingCharged = computed(() => this.order()?.shippingFee ?? 0);
   /** Tax rows: CGST + SGST, IGST or VAT from the order; the store's estimate when the order has none. */
   readonly taxRows = computed<{ label: string; amount: number }[]>(() => {
     const tax = this.orderTax();
